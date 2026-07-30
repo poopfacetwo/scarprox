@@ -89,7 +89,7 @@ function requestRefererTest(props: {
 			}
 
 			sourceServer = http.createServer((req, res) => {
-				const url = new URL(req.url ?? "/", "http://localhost");
+				const url = new URL(req.url ?? "/", "http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev");
 
 				if (url.pathname === "/") {
 					res.writeHead(302, { Location: pagePath });
@@ -102,8 +102,8 @@ function requestRefererTest(props: {
 					url.searchParams.get("token") === "runway"
 				) {
 					const inspectUrl = props.crossOrigin
-						? `http://localhost:${targetPort}/inspect`
-						: `http://localhost:${sourcePort}/inspect`;
+						? `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${targetPort}/inspect`
+						: `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${sourcePort}/inspect`;
 
 					res.writeHead(200, { "Content-Type": "text/html" });
 					res.end(
@@ -196,7 +196,7 @@ function iframeRefererTest(props: {
 				res: http.ServerResponse
 			) => {
 				if (
-					new URL(req.url ?? "/", "http://localhost").pathname !== childPathname
+					new URL(req.url ?? "/", "http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev").pathname !== childPathname
 				) {
 					res.writeHead(404);
 					res.end("Not found");
@@ -213,7 +213,7 @@ function iframeRefererTest(props: {
 			}
 
 			sourceServer = http.createServer((req, res) => {
-				const url = new URL(req.url ?? "/", "http://localhost");
+				const url = new URL(req.url ?? "/", "http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev");
 
 				if (url.pathname === "/") {
 					res.writeHead(302, { Location: parentPath });
@@ -226,8 +226,8 @@ function iframeRefererTest(props: {
 					url.searchParams.get("token") === "runway-iframe"
 				) {
 					const childUrl = props.crossOrigin
-						? `http://localhost:${targetPort}${childPathname}`
-						: `http://localhost:${sourcePort}${childPathname}`;
+						? `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${targetPort}${childPathname}`
+						: `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${sourcePort}${childPathname}`;
 					res.writeHead(200, { "Content-Type": "text/html" });
 					res.end(html(`<iframe src="${childUrl}" id="child"></iframe>`));
 					return;
@@ -270,35 +270,35 @@ export default [
 	requestRefererTest({
 		name: "referer-fetch-same-origin-sends-full-url",
 		expectedReferer: (sourcePort) =>
-			`http://localhost:${sourcePort}/source/page.html?token=runway`,
+			`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${sourcePort}/source/page.html?token=runway`,
 	}),
 	requestRefererTest({
 		name: "referer-fetch-cross-origin-sends-origin-only",
 		crossOrigin: true,
-		expectedReferer: (sourcePort) => `http://localhost:${sourcePort}/`,
+		expectedReferer: (sourcePort) => `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${sourcePort}/`,
 	}),
 	iframeRefererTest({
 		name: "referer-iframe-document-same-origin-uses-full-url",
 		mode: "document",
 		expectedReferer: (sourcePort) =>
-			`http://localhost:${sourcePort}/source/parent.html?token=runway-iframe`,
+			`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${sourcePort}/source/parent.html?token=runway-iframe`,
 	}),
 	iframeRefererTest({
 		name: "referer-iframe-document-cross-origin-uses-origin-only",
 		mode: "document",
 		crossOrigin: true,
-		expectedReferer: (sourcePort) => `http://localhost:${sourcePort}/`,
+		expectedReferer: (sourcePort) => `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${sourcePort}/`,
 	}),
 	iframeRefererTest({
 		name: "referer-iframe-request-same-origin-sends-full-url",
 		mode: "request",
 		expectedReferer: (sourcePort) =>
-			`http://localhost:${sourcePort}/source/parent.html?token=runway-iframe`,
+			`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${sourcePort}/source/parent.html?token=runway-iframe`,
 	}),
 	iframeRefererTest({
 		name: "referer-iframe-request-cross-origin-sends-origin-only",
 		mode: "request",
 		crossOrigin: true,
-		expectedReferer: (sourcePort) => `http://localhost:${sourcePort}/`,
+		expectedReferer: (sourcePort) => `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${sourcePort}/`,
 	}),
 ];

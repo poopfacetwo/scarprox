@@ -37,7 +37,7 @@ if (process.env.VITE_WISP_URL) {
 	process.env.VITE_WISP_URL =
 		`wss://${process.env.CODESPACE_NAME}-${WISP_PORT}.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}/`;
 } else {
-	process.env.VITE_WISP_URL = `ws://localhost:${WISP_PORT}/`;
+	process.env.VITE_WISP_URL = `ws://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${WISP_PORT}/`;
 }
 
 const wispserver = http.createServer((req, res) => {
@@ -76,7 +76,7 @@ const lines = [
 	black()(`${highlight("SCRAMJET DEV SERVER")}`),
 	black()(
 		`${accent("demo")} ${connector} ${urlColor(
-			`http://localhost:${DEMO_PORT}/`
+			`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${DEMO_PORT}/`
 		)}`
 	),
 	black()(

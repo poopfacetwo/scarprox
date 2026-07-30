@@ -112,7 +112,7 @@ async function main() {
 		"./harness/scramjet/index.ts"
 	);
 	await startHarness();
-	const harnessUrl = `http://localhost:${HARNESS_PORT}`;
+	const harnessUrl = `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${HARNESS_PORT}`;
 	console.log(`\n📡 Harness running at ${harnessUrl}`);
 
 	// Launch browser

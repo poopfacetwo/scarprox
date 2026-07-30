@@ -114,7 +114,7 @@ export default [
 			`);
 
 			try {
-				await navigate(`http://localhost:${port}/`);
+				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
 				await frame
 					.locator("#result")
 					.waitFor({ state: "attached", timeout: 10000 });

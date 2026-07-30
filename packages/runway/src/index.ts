@@ -696,14 +696,14 @@ async function main() {
 			"./harness/scramjet/index.ts"
 		);
 		await startHarness();
-		scramjetUrl = `http://localhost:${HARNESS_PORT}`;
+		scramjetUrl = `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${HARNESS_PORT}`;
 		console.log(`📡 Scramjet harness running at ${scramjetUrl}`);
 		if (needsBareHarness) {
 			const { startBareHarness, BARE_PORT } = await import(
 				"./harness/bare/index.ts"
 			);
 			await startBareHarness();
-			bareUrl = `http://localhost:${BARE_PORT}`;
+			bareUrl = `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${BARE_PORT}`;
 			console.log(`📡 Bare harness running at ${bareUrl}`);
 		}
 		console.log();

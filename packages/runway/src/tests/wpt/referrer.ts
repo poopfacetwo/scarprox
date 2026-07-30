@@ -340,13 +340,13 @@ function maybeServeRedirect(
 	const redirection = requestUrl.searchParams.get("redirection");
 	if (!redirection || redirection === "no-redirect") return false;
 
-	const hostHeader = request.headers.host || "localhost";
+	const hostHeader = request.headers.host || "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev";
 	const currentHost = stripPort(hostHeader);
 	const currentProtocol = request.socket.encrypted ? "https:" : "http:";
 	const target = new URL(requestUrl.toString());
 	target.searchParams.delete("redirection");
 
-	const swapHost = currentHost === "localhost" ? "127.0.0.1" : "localhost";
+	const swapHost = currentHost === "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev" ? "127.0.0.1" : "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev";
 	const pickPort = (protocol: string) =>
 		protocol === "https:" ? ports.httpsPort : ports.httpPort;
 
@@ -422,9 +422,9 @@ async function createWptServer(): Promise<{
 		response: ServerResponse
 	) => {
 		try {
-			const hostHeader = request.headers.host || "localhost";
+			const hostHeader = request.headers.host || "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev";
 			const requestHost = stripPort(hostHeader);
-			const crossHost = requestHost === "localhost" ? "127.0.0.1" : "localhost";
+			const crossHost = requestHost === "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev" ? "127.0.0.1" : "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev";
 			const protocol = request.socket.encrypted ? "https" : "http";
 			const requestUrl = new URL(
 				request.url || "/",
@@ -751,16 +751,16 @@ function wptPageTest(entryPath: string): Test {
 			test.port = servers.httpPort;
 			const token = randomUUID();
 			reportCallbacks.set(token, { pass, fail });
-			const url = new URL(basePath, "http://localhost");
+			const url = new URL(basePath, "http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev");
 			url.searchParams.set(
 				"runway_report",
-				`http://localhost:${servers.httpPort}/__runway_report?token=${token}`
+				`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${servers.httpPort}/__runway_report?token=${token}`
 			);
 			test.path = `${url.pathname}${url.search}`;
 		},
 		async stop() {
 			const currentPath = test.path ?? basePath;
-			const currentUrl = new URL(currentPath, "http://localhost");
+			const currentUrl = new URL(currentPath, "http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev");
 			const reportUrl = currentUrl.searchParams.get("runway_report");
 			if (reportUrl) {
 				const reportToken = new URL(reportUrl).searchParams.get("token");

@@ -394,7 +394,7 @@ function resolveFetchInitiatorUrl(
  * https://w3c.github.io/webappsec-secure-contexts/#is-url-trustworthy.
  *
  * This is a slimmed-down implementation: HTTPS / WSS, file:, and the common
- * loopback hostnames (localhost, *.localhost, 127.0.0.0/8, ::1) are treated as
+ * loopback hostnames (musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev, *.musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev, 127.0.0.0/8, ::1) are treated as
  * trustworthy. Everything else (including plain http:// to a real hostname) is
  * not.
  */
@@ -412,8 +412,8 @@ function isPotentiallyTrustworthy(url: URL): boolean {
 }
 
 function isLoopbackHost(hostname: string): boolean {
-	if (hostname === "localhost" || hostname === "localhost.") return true;
-	if (hostname.endsWith(".localhost") || hostname.endsWith(".localhost.")) {
+	if (hostname === "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev" || hostname === "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev.") return true;
+	if (hostname.endsWith(".musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev") || hostname.endsWith(".musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev.")) {
 		return true;
 	}
 	if (hostname === "[::1]" || hostname === "::1") return true;
@@ -505,14 +505,14 @@ function computeSameSiteContext(
 /**
  * Compute the "registrable domain" (eTLD+1) of a hostname for same-site comparison.
  * This is a simplified implementation that handles common test cases
- * (localhost, IPs, and typical domain structures) without a full PSL lookup.
+ * (musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev, IPs, and typical domain structures) without a full PSL lookup.
  */
 function registrableDomain(hostname: string): string {
 	// IPv4 / IPv6: site = exact IP
 	if (/^[\d.]+$/.test(hostname) || hostname.includes(":")) return hostname;
 
 	const labels = hostname.split(".");
-	if (labels.length <= 1) return hostname; // bare hostname like "localhost"
+	if (labels.length <= 1) return hostname; // bare hostname like "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev"
 
 	// Strip a leading "www." for same-site comparison so that
 	// www.example.com and example.com are treated as the same site.

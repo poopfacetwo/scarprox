@@ -593,12 +593,12 @@ async function ensureServer() {
 				},
 				async (request, response) => {
 					try {
-						const hostHeader = request.headers.host || "localhost";
+						const hostHeader = request.headers.host || "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev";
 						const requestHost = stripPort(hostHeader);
 						const sameSiteHost =
-							requestHost === "localhost" ? "www.localhost" : "localhost";
+							requestHost === "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev" ? "www.musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev" : "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev";
 						const crossHost =
-							requestHost === "127.0.0.1" ? "localhost" : "127.0.0.1";
+							requestHost === "127.0.0.1" ? "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev" : "127.0.0.1";
 						const requestUrl = new URL(
 							request.url || "/",
 							`http://${hostHeader}`
@@ -1045,15 +1045,15 @@ function cookiePageTest(entryPath: string): Test {
 			test.port = serverInfo.port;
 			const token = randomUUID();
 			reportCallbacks.set(token, { pass, fail });
-			const url = new URL(basePath, "http://localhost");
+			const url = new URL(basePath, "http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev");
 			url.searchParams.set(
 				"runway_report",
-				`http://localhost:${test.port}/__runway_report?token=${token}`
+				`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${test.port}/__runway_report?token=${token}`
 			);
 			test.path = `${url.pathname}${url.search}`;
 		},
 		async stop() {
-			const currentUrl = new URL(test.path ?? basePath, "http://localhost");
+			const currentUrl = new URL(test.path ?? basePath, "http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev");
 			const reportUrl = currentUrl.searchParams.get("runway_report");
 			if (reportUrl) {
 				const reportToken = new URL(reportUrl).searchParams.get("token");
