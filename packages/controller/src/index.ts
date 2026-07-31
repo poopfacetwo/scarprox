@@ -7,6 +7,8 @@ import { deepmerge } from "@fastify/deepmerge";
 import {
 	CookieJar,
 	defaultConfig as scramjetDefaultConfig,
+	flagsForSecurityLevel,
+	normalizeSecurityLevel,
 	rewriteUrl,
 	ScramjetFetchHandler,
 	ScramjetHeaders,
@@ -17,6 +19,7 @@ import {
 	type ScramjetConfig,
 	type ScramjetContext,
 	type ScramjetInterface,
+	type SecurityLevel,
 	type TrackedHistoryState,
 	Plugin,
 } from "@mercuryworkshop/scramjet";
@@ -196,8 +199,24 @@ async function writeCookieState(
 	}
 }
 
+// Every Controller and Frame gets a unique id so each proxied page lives on
+// its own ephemeral origin (prefix). Use a CSPRNG rather than Math.random so
+// the ids are unpredictable: a site cannot guess another tab's prefix and
+// leak state between origins.
 function makeId(): string {
-	return Math.random().toString(36).substring(2, 10);
+	const bytes = new Uint8Array(9);
+	if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+		crypto.getRandomValues(bytes);
+	} else {
+		for (let i = 0; i < bytes.length; i++) {
+			bytes[i] = Math.floor(Math.random() * 256);
+		}
+	}
+	let out = "";
+	for (const b of bytes) {
+		out += (b % 36).toString(36);
+	}
+	return out;
 }
 
 const deepMerge = deepmerge();
@@ -207,6 +226,19 @@ type ControllerInit = {
 	transport: ProxyTransport;
 	config?: Partial<Config>;
 	scramjetConfig?: Partial<ScramjetConfig>;
+	/**
+	 * Security posture for the proxied pages: "strict" | "balanced" |
+	 * "permissive". Selects default values for the security-related flags
+	 * (blockWebRTC, blockDataUrls). Explicit flags in `scramjetConfig` always
+	 * win over the level defaults.
+	 */
+	securityLevel?: SecurityLevel;
+	/**
+	 * Enable detailed service-worker request logging (`?sjdebug=1` in the
+	 * page URL does the same). Every intercepted request is logged with its
+	 * outcome: asset-cache hit, status, or failure.
+	 */
+	debug?: boolean;
 };
 
 type FrameOptions = {
@@ -221,7 +253,8 @@ export class Controller {
 	cookieJar = new CookieJar();
 	frames: Frame[] = [];
 	serviceWorkerController: ServiceWorker;
-	guardServiceWorkerRevive = true;
+	/** Debounce for SW-revive re-registration (see $controller$swrevive). */
+	private reviveTimer: number | null = null;
 
 	private ready: Promise<void>;
 	private readyResolve!: () => void;
@@ -240,18 +273,44 @@ export class Controller {
 	private onTabChannelMessage: (e: MessageEvent) => void = (e) => {
 		this.rpc.recieve(e.data);
 	};
-	private onCookieSyncMessage = (event: MessageEvent) => {
-		const updatedAt =
-			typeof event.data === "object" && event.data !== null
-				? (event.data as { updatedAt?: unknown }).updatedAt
-				: undefined;
-		if (typeof updatedAt !== "number" || updatedAt <= this.cookieUpdatedAt) {
-			return;
-		}
+		private onCookieSyncMessage = (event: MessageEvent) => {
+			const updatedAt =
+				typeof event.data === "object" && event.data !== null
+					? (event.data as { updatedAt?: unknown }).updatedAt
+					: undefined;
+			if (typeof updatedAt !== "number" || updatedAt <= this.cookieUpdatedAt) {
+				return;
+			}
 
-		this.cookieSyncDirty = true;
-		void this.loadSavedCookies();
-	};
+			this.cookieSyncDirty = true;
+			void this.loadSavedCookies();
+		};
+
+	/**
+	 * Point the controller at the SW that currently controls this page. The
+	 * SW object captured at construction (e.g. `registration.active`) can go
+	 * stale when the browser replaces the SW, and postMessage to a dead SW
+	 * object goes nowhere — the fresh tab registration would be silently
+	 * lost. `navigator.serviceWorker.controller` is always the live one.
+	 */
+	private refreshServiceWorkerController(): ServiceWorker {
+		const current = navigator.serviceWorker?.controller;
+		if (current) {
+			this.serviceWorkerController = current;
+		}
+		return this.serviceWorkerController;
+	}
+
+	private scheduleReRegister() {
+		// Debounce so a burst of revive messages (SW update cascade) or a
+		// controllerchange + revive pair coalesces into one re-registration.
+		if (this.reviveTimer !== null) return;
+		this.reviveTimer = setTimeout(() => {
+			this.reviveTimer = null;
+			this.refreshServiceWorkerController();
+			this.setupMessagePort();
+		}, 500);
+	}
 
 	private async loadScramjetWasm() {
 		if (this.wasmAlreadyFetched) {
@@ -266,9 +325,6 @@ export class Controller {
 	private methods: MethodsDefinition<Controllerbound> = {
 		ready: async () => {
 			this.readyResolve();
-			setTimeout(() => {
-				this.guardServiceWorkerRevive = false;
-			}, 5000);
 		},
 		request: async (data) => {
 			const path = new URL(data.rawUrl).pathname;
@@ -453,12 +509,35 @@ export class Controller {
 		this.id = makeId();
 		this.config = deepMerge(config, init.config || {}) as Config;
 		this.scramjetConfig = deepMerge(scramjetConfig, scramjetDefaultConfig);
+		this.scramjetConfig = deepMerge(this.scramjetConfig, {
+			securityLevel: normalizeSecurityLevel(
+				init.securityLevel ?? init.scramjetConfig?.securityLevel
+			),
+			flags: flagsForSecurityLevel(
+				normalizeSecurityLevel(
+					init.securityLevel ?? init.scramjetConfig?.securityLevel
+				)
+			),
+		});
 		this.scramjetConfig = deepMerge(
 			this.scramjetConfig,
 			init.scramjetConfig || {}
 		) as ScramjetConfig;
 		this.prefix = this.config.prefix + this.id + "/";
 		this.serviceWorkerController = init.serviceworker;
+
+		if (
+			init.debug ||
+			(typeof location !== "undefined" &&
+				new URL(location.href).searchParams.get("sjdebug") === "1")
+		) {
+			this.serviceWorkerController.postMessage({ $controller$setDebug: true });
+			console.debug(
+				"[sj-debug] controller debug logging enabled (prefix " +
+					this.prefix +
+					")"
+			);
+		}
 
 		this.ready = Promise.all([
 			new Promise<void>((resolve) => {
@@ -514,17 +593,29 @@ export class Controller {
 			}
 
 			if (e.data.$controller$swrevive) {
-				// if we just spawned the service worker, it will send this even though it's not actually dead
-				// TODO: pretty jank, fix at some point
-				if (this.guardServiceWorkerRevive) {
-					return;
-				}
-				this.setupMessagePort();
+				// The service worker (or a replacement SW after an update)
+				// restarted, which wiped its in-memory tab registry. We must
+				// re-register or every proxied request falls through to the
+				// network unproxied. Always re-register: it's idempotent on
+				// the SW side (ControllerReference is replaced by id), so the
+				// harmless "I just spawned, nothing is dead yet" notification
+				// is safe to act on too.
+				this.scheduleReRegister();
 			}
+		});
+
+		// The browser replaced the SW controlling this page (update or
+		// kill/restart with a fresh instance): the new SW starts with an
+		// empty tab registry, so re-register. This covers the case where the
+		// SW's own revive notification races with `clients.claim()` and never
+		// reaches us.
+		navigator.serviceWorker.addEventListener("controllerchange", () => {
+			this.scheduleReRegister();
 		});
 	}
 
 	private setupMessagePort() {
+		this.refreshServiceWorkerController();
 		if (this.port) {
 			this.port.removeEventListener("message", this.onTabChannelMessage);
 			try {
@@ -643,6 +734,7 @@ export class Controller {
 
 	async wait(): Promise<void> {
 		await this.ready;
+		this.isReady = true;
 	}
 }
 

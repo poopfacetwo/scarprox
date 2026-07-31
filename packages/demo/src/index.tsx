@@ -23,6 +23,50 @@ export function getTransport(): LibcurlClient | EpoxyClient {
 	}
 }
 
+async function healthCheckTransport(
+	transport: LibcurlClient | EpoxyClient
+): Promise<boolean> {
+	try {
+		await transport.init();
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), 5000);
+		try {
+			await transport.request(
+				new URL(location.origin + "/"),
+				"GET",
+				null,
+				[],
+				controller.signal
+			);
+			return true;
+		} finally {
+			clearTimeout(timer);
+		}
+	} catch (e) {
+		console.warn("[demo] transport health check failed:", e);
+		return false;
+	}
+}
+
+export async function getTransportAuto(): Promise<LibcurlClient | EpoxyClient> {
+	const wispUrl = demoSettingsStore.wispUrl;
+	if (demoSettingsStore.transport !== "auto") return getTransport();
+
+	console.log("[demo] transport is 'auto', probing libcurl -> epoxy");
+	const candidates: (LibcurlClient | EpoxyClient)[] = [
+		new LibcurlClient({ wisp: wispUrl }),
+		new EpoxyClient({ wisp: wispUrl }),
+	];
+	for (const candidate of candidates) {
+		if (await healthCheckTransport(candidate)) return candidate;
+	}
+	throw new Error(
+		"All transports failed health checks — is the wisp server reachable at " +
+			wispUrl +
+			"? This site may require a transport that is disabled."
+	);
+}
+
 async function waitForControllerOrReady(timeoutMs = 10000): Promise<void> {
 	if (navigator.serviceWorker.controller) return;
 
@@ -95,8 +139,9 @@ async function init() {
 		}
 		controller = new Controller({
 			serviceworker: readySw,
-			transport: getTransport(),
+			transport: await getTransportAuto(),
 			scramjetConfig: defaultConfigDev,
+			securityLevel: "balanced",
 		});
 		await controller.wait();
 		console.log(controller);
@@ -129,5 +174,14 @@ async function mount() {
 	}
 }
 
-init().then(() => mount());
+// If this page is running inside a proxied frame (path starts with the
+// controller prefix), never boot the demo: it would register its own service
+// worker relative to the frame URL and nest more frames — the self-embedding
+// loop that happens when a proxied navigation misses the SW.
+if (location.pathname.startsWith("/~/sj/")) {
+	document.getElementById("app")!.textContent = "";
+} else {
+	init().then(() => mount());
+}
+
 export { controller, cachePlugin };

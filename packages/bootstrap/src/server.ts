@@ -18,6 +18,7 @@ import {
 	SCRAMJET_UTILS_PINNED_MAJOR_VERSION,
 	BootstrapOptions,
 } from "./common";
+import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./proxy-pool";
 
 const bootstrapRoot = import.meta.dirname;
 
@@ -26,6 +27,7 @@ type ServerBootstrapOptions = BootstrapOptions & {
 };
 
 let config: ServerBootstrapOptions;
+let proxyFactory: ProxySocketFactory | null = null;
 
 async function sendFile(
 	res: http.ServerResponse,
@@ -105,7 +107,17 @@ function routeUpgrade(
 	if (!req.url) return false;
 	if (!req.url.startsWith("/wisp/")) return false;
 
-	wisp.routeRequest(req, socket, head);
+	const connOptions: Record<string, unknown> = {};
+	if (proxyFactory) {
+		connOptions.TCPSocket = class extends WispProxyTCPSocket {
+			constructor(hostname: string, port: number) {
+				super(hostname, port, proxyFactory!);
+			}
+		};
+		connOptions.UDPSocket = WispProxyUDPSocket;
+	}
+
+	wisp.routeRequest(req, socket, head, connOptions);
 	return true;
 }
 
@@ -283,6 +295,16 @@ export async function bootstrap(
 	} else {
 		await unpack(utilsMeta.dist.tarball, "scramjet-utils");
 		console.log(`Downloaded Scramjet Utils version: ${utilsMeta.version}`);
+	}
+
+	if (config.proxyPool && config.proxyPool.proxies.length > 0) {
+		console.log(
+			`Initializing proxy pool with ${config.proxyPool.proxies.length} proxies across ${new Set(config.proxyPool.proxies.map((p) => p.region)).size} regions`
+		);
+		const pool = new ProxyPool(config.proxyPool);
+		proxyFactory = new ProxySocketFactory(pool);
+	} else {
+		proxyFactory = null;
 	}
 
 	return {

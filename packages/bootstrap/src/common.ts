@@ -15,7 +15,33 @@ export const LIBCURL_TRANSPORT_PACKAGE_NAME =
 	"@mercuryworkshop/libcurl-transport";
 export const LIBCURL_TRANSPORT_PINNED_MAJOR_VERSION = "2";
 
-export type TransportOptions = "epoxy" | "libcurl" | "bare";
+export type TransportOptions = "epoxy" | "libcurl" | "bare" | "auto";
+
+export type ProxyGeoTag = string;
+
+export type ProxyConfig = {
+	host: string;
+	port: number;
+	protocol?: "socks5" | "http";
+	username?: string;
+	password?: string;
+	region: ProxyGeoTag;
+	weight?: number;
+};
+
+export type GeoRoutingRule = {
+	region: ProxyGeoTag;
+	domains?: string[];
+	fallback?: boolean;
+};
+
+export type ProxyPoolConfig = {
+	proxies: ProxyConfig[];
+	routing: GeoRoutingRule[];
+	defaultRegion?: ProxyGeoTag;
+	rotateOnRequest?: boolean;
+	healthCheckInterval?: number;
+};
 
 export type BootstrapOptions = {
 	transport: TransportOptions;
@@ -43,6 +69,8 @@ export type BootstrapOptions = {
 	epoxyTransportVersionPin?: string;
 	libcurlTransportVersionPin?: string;
 	bareTransportVersionPin?: string;
+
+	proxyPool?: ProxyPoolConfig;
 };
 
 export const defaultConfig: Partial<BootstrapOptions> = {

@@ -5,12 +5,14 @@ import { CookieJar } from "./cookie";
 import { TapInstance } from "@/Tap";
 import { HtmlContext } from "@/shared/rewriters/html";
 import { _RegExp } from "./snapshot";
+import { securityFlagEnabled } from "./security";
 
 export * from "./cookie";
 export * from "./headers";
 export * from "./htmlRules";
 export * from "./mime";
 export * from "./rewriters";
+export * from "./security";
 
 export function flagEnabled(
 	flag: keyof ScramjetFlags,
@@ -25,7 +27,15 @@ export function flagEnabled(
 		}
 	}
 
-	return value;
+	if (value !== undefined) return value;
+
+	// Partial configs (e.g. a controller passing only siteFlags) may leave a
+	// flag unset; fall back to the value implied by the security level.
+	if (flag === "blockWebRTC" || flag === "blockDataUrls") {
+		return securityFlagEnabled(flag, context.config, url);
+	}
+
+	return false;
 }
 export type ScramjetInterface = {
 	codecEncode: (input: string) => string;

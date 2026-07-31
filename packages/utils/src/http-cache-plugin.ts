@@ -292,6 +292,12 @@ function buildStorableResponse(
 export interface HttpCachePluginOptions {
 	/** Name of the underlying Cache API entry. Defaults to CACHE_NAME. */
 	cacheName?: string;
+	/**
+	 * When true, log every cache hit / miss / store / stale-fallback to the
+	 * console under a `[scramjet-http-cache]` prefix. Useful for debugging
+	 * "why is this request slow / serving stale data" questions.
+	 */
+	verbose?: boolean;
 }
 
 /**
@@ -303,6 +309,7 @@ export interface HttpCachePluginOptions {
  */
 export class HttpCachePlugin extends ManagedPlugin {
 	readonly cacheName: string;
+	private verbose: boolean;
 
 	private cachePromise: Promise<Cache> | null = null;
 	// Marks requests whose `earlyResponse` we sourced from the cache, so the
@@ -313,6 +320,13 @@ export class HttpCachePlugin extends ManagedPlugin {
 	constructor(options: HttpCachePluginOptions = {}) {
 		super("scramjet-http-cache", []);
 		this.cacheName = options.cacheName ?? CACHE_NAME;
+		this.verbose = options.verbose ?? false;
+	}
+
+	private trace(message: string, ...args: unknown[]) {
+		if (this.verbose) {
+			console.debug(`[scramjet-http-cache] ${message}`, ...args);
+		}
 	}
 
 	/** Lazy-open the underlying Cache. Memoized for the plugin's lifetime. */
@@ -343,6 +357,7 @@ export class HttpCachePlugin extends ManagedPlugin {
 				buildCacheKeyRequest(ctx.parsed.url.href, req.initialHeaders)
 			);
 			if (!stored) {
+				this.trace("MISS", ctx.parsed.url.href);
 				return;
 			}
 
@@ -381,6 +396,7 @@ export class HttpCachePlugin extends ManagedPlugin {
 
 			if (!fresh && !immutable) {
 				// Stale; fall through to the network. (TODO: 304 revalidation.)
+				this.trace("STALE, falling through to network", ctx.parsed.url.href);
 				return;
 			}
 
@@ -388,6 +404,11 @@ export class HttpCachePlugin extends ManagedPlugin {
 			// it to doNetworkFetch via earlyResponse. The pipeline will then
 			// run rewriteResponseHeaders/rewriteBody/etc. as if we'd just
 			// fetched it.
+			this.trace(
+				"HIT" + (immutable ? " (immutable)" : ""),
+				ctx.parsed.url.href,
+				`age=${Math.floor((Date.now() - storedAt) / 1000)}s`
+			);
 			const headers = strippedHeadersFromStored(stored);
 			// Recompute Age the consumer sees so it isn't stuck at storage
 			// time.
@@ -449,6 +470,11 @@ export class HttpCachePlugin extends ManagedPlugin {
 			try {
 				const cache = await this.openCache();
 				await cache.put(cacheKey, toStore);
+				this.trace(
+					"STORED",
+					ctx.parsed.url.href,
+					`${bodyBuffer?.byteLength ?? 0} bytes`
+				);
 			} catch (err) {
 				// Cache.put can fail on opaque or oddly-headered responses;
 				// don't let a cache write failure break the actual fetch.

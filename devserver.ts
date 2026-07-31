@@ -6,8 +6,8 @@ import { execSync } from "node:child_process";
 import http from "node:http";
 import chalk from "chalk";
 import { createServer } from "vite";
-//@ts-expect-error no typedefs
 import { server as wisp } from "@mercuryworkshop/wisp-js/server";
+
 import {
 	normalizeWebsocketUrl,
 	warnOnUrlEscape,
@@ -16,6 +16,8 @@ import {
 	printBanner
 } from "./devlib.ts";
 import rspackConfig from "./rspack.config.ts";
+import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./packages/bootstrap/src/proxy-pool.ts";
+import type { ProxyPoolConfig } from "./packages/bootstrap/src/common.ts";
 
 const image = await fs.readFile("./assets/scramjet-mini-noalpha.png");
 
@@ -40,6 +42,22 @@ if (process.env.VITE_WISP_URL) {
 	process.env.VITE_WISP_URL = `ws://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${WISP_PORT}/`;
 }
 
+let proxyFactory: ProxySocketFactory | null = null;
+
+const proxyConfigRaw = process.env.PROXY_POOL;
+if (proxyConfigRaw) {
+	try {
+		const proxyPoolConfig: ProxyPoolConfig = JSON.parse(proxyConfigRaw);
+		if (proxyPoolConfig.proxies && proxyPoolConfig.proxies.length > 0) {
+			const pool = new ProxyPool(proxyPoolConfig);
+			proxyFactory = new ProxySocketFactory(pool);
+			console.log(chalk.green(`[proxy] Initialized proxy pool with ${proxyPoolConfig.proxies.length} proxies`));
+		}
+	} catch (err) {
+		console.error(chalk.red(`[proxy] Failed to parse PROXY_POOL config:`), err);
+	}
+}
+
 const wispserver = http.createServer((req, res) => {
 	res.writeHead(200, { "Content-Type": "text/plain" });
 	res.end("wisp server js rewrite");
@@ -48,7 +66,16 @@ wisp.options.allow_private_ips = true;
 wisp.options.allow_loopback_ips = true;
 
 wispserver.on("upgrade", (req, socket, head) => {
-	wisp.routeRequest(req, socket, head);
+	const connOptions: Record<string, unknown> = {};
+	if (proxyFactory) {
+		connOptions.TCPSocket = class extends WispProxyTCPSocket {
+			constructor(hostname: string, port: number) {
+				super(hostname, port, proxyFactory!);
+			}
+		};
+		connOptions.UDPSocket = WispProxyUDPSocket;
+	}
+	wisp.routeRequest(req, socket, head, connOptions);
 });
 
 wispserver.listen(Number(WISP_PORT));

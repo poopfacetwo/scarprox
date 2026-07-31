@@ -15,6 +15,7 @@ import {
 	Performance_now,
 	atob,
 	Object_entries,
+	Object_keys,
 	JSON_parse,
 	JSON_stringify,
 	TextEncoder_encode,
@@ -601,3 +602,731 @@ const eventAttributes = [
 	"onscrollsnapchange",
 	"onscrollsnapchanging",
 ];
+
+// ---------------------------------------------------------------------------
+// Streaming HTML rewriter
+//
+// A SAX-based rewriter that mirrors the semantics of `rewriteHtml` (parser ->
+// attribute rewrite -> dom-serializer render) but emits output incrementally,
+// holding back only what it must: the document head (until inject script
+// placement is known) and the open tags of `<script>`/`<style>` elements and
+// foreign-context elements (whose serialization depends on their children).
+// ---------------------------------------------------------------------------
+
+type StreamContext = "html" | "foreign";
+
+const streamSingleTags = new Set([
+	"area",
+	"base",
+	"basefont",
+	"br",
+	"col",
+	"command",
+	"embed",
+	"frame",
+	"hr",
+	"img",
+	"input",
+	"isindex",
+	"keygen",
+	"link",
+	"meta",
+	"param",
+	"source",
+	"track",
+	"wbr",
+]);
+
+const streamUnencodedElements = new Set([
+	"style",
+	"script",
+	"xmp",
+	"iframe",
+	"noembed",
+	"noframes",
+	"plaintext",
+	"noscript",
+]);
+
+const streamForeignElements = new Set(["svg", "math"]);
+
+const streamForeignIntegrationPoints = new Set([
+	"mi",
+	"mo",
+	"mn",
+	"ms",
+	"mtext",
+	"annotation-xml",
+	"foreignObject",
+	"desc",
+	"title",
+]);
+
+// same data as dom-serializer's foreignNames module, inlined to avoid a
+// subpath import under the bundler
+const streamForeignElementNames = new Map([
+	["altglyph", "altGlyph"],
+	["altglyphdef", "altGlyphDef"],
+	["altglyphitem", "altGlyphItem"],
+	["animatecolor", "animateColor"],
+	["animatemotion", "animateMotion"],
+	["animatetransform", "animateTransform"],
+	["clippath", "clipPath"],
+	["feblend", "feBlend"],
+	["fecolormatrix", "feColorMatrix"],
+	["fecomponenttransfer", "feComponentTransfer"],
+	["fecomposite", "feComposite"],
+	["feconvolvematrix", "feConvolveMatrix"],
+	["fediffuselighting", "feDiffuseLighting"],
+	["fedisplacementmap", "feDisplacementMap"],
+	["fedistantlight", "feDistantLight"],
+	["fedropshadow", "feDropShadow"],
+	["feflood", "feFlood"],
+	["fefunca", "feFuncA"],
+	["fefuncb", "feFuncB"],
+	["fefuncg", "feFuncG"],
+	["fefuncr", "feFuncR"],
+	["fegaussianblur", "feGaussianBlur"],
+	["feimage", "feImage"],
+	["femerge", "feMerge"],
+	["femergenode", "feMergeNode"],
+	["femorphology", "feMorphology"],
+	["feoffset", "feOffset"],
+	["fepointlight", "fePointLight"],
+	["fespecularlighting", "feSpecularLighting"],
+	["fespotlight", "feSpotLight"],
+	["fetile", "feTile"],
+	["feturbulence", "feTurbulence"],
+	["foreignobject", "foreignObject"],
+	["glyphref", "glyphRef"],
+	["lineargradient", "linearGradient"],
+	["radialgradient", "radialGradient"],
+	["textpath", "textPath"],
+]);
+
+const streamForeignAttributeNames = new Map([
+	["definitionurl", "definitionURL"],
+	["attributename", "attributeName"],
+	["attributetype", "attributeType"],
+	["basefrequency", "baseFrequency"],
+	["baseprofile", "baseProfile"],
+	["calcmode", "calcMode"],
+	["clippathunits", "clipPathUnits"],
+	["diffuseconstant", "diffuseConstant"],
+	["edgemode", "edgeMode"],
+	["filterunits", "filterUnits"],
+	["glyphref", "glyphRef"],
+	["gradienttransform", "gradientTransform"],
+	["gradientunits", "gradientUnits"],
+	["kernelmatrix", "kernelMatrix"],
+	["kernelunitlength", "kernelUnitLength"],
+	["keypoints", "keyPoints"],
+	["keysplines", "keySplines"],
+	["keytimes", "keyTimes"],
+	["lengthadjust", "lengthAdjust"],
+	["limitingconeangle", "limitingConeAngle"],
+	["markerheight", "markerHeight"],
+	["markerunits", "markerUnits"],
+	["markerwidth", "markerWidth"],
+	["maskcontentunits", "maskContentUnits"],
+	["maskunits", "maskUnits"],
+	["numoctaves", "numOctaves"],
+	["pathlength", "pathLength"],
+	["patterncontentunits", "patternContentUnits"],
+	["patterntransform", "patternTransform"],
+	["patternunits", "patternUnits"],
+	["pointsatx", "pointsAtX"],
+	["pointsaty", "pointsAtY"],
+	["pointsatz", "pointsAtZ"],
+	["preservealpha", "preserveAlpha"],
+	["preserveaspectratio", "preserveAspectRatio"],
+	["primitiveunits", "primitiveUnits"],
+	["refx", "refX"],
+	["refy", "refY"],
+	["repeatcount", "repeatCount"],
+	["repeatdur", "repeatDur"],
+	["requiredextensions", "requiredExtensions"],
+	["requiredfeatures", "requiredFeatures"],
+	["specularconstant", "specularConstant"],
+	["specularexponent", "specularExponent"],
+	["spreadmethod", "spreadMethod"],
+	["startoffset", "startOffset"],
+	["stddeviation", "stdDeviation"],
+	["stitchtiles", "stitchTiles"],
+	["surfacescale", "surfaceScale"],
+	["systemlanguage", "systemLanguage"],
+	["tablevalues", "tableValues"],
+	["targetx", "targetX"],
+	["targety", "targetY"],
+	["textlength", "textLength"],
+	["viewbox", "viewBox"],
+	["viewtarget", "viewTarget"],
+	["xchannelselector", "xChannelSelector"],
+	["ychannelselector", "yChannelSelector"],
+	["zoomandpan", "zoomAndPan"],
+]);
+
+// identical to the escape helpers in entities' escape.js
+const streamEscapeTextMap: Record<string, string> = {
+	"&": "&amp;",
+	"<": "&lt;",
+	">": "&gt;",
+	"\u00A0": "&nbsp;",
+};
+const streamEscapeAttributeMap: Record<string, string> = {
+	'"': "&quot;",
+	"&": "&amp;",
+	"\u00A0": "&nbsp;",
+};
+const streamEncodeXmlMap: Record<string, string> = {
+	'"': "&quot;",
+	"&": "&amp;",
+	"'": "&apos;",
+	"<": "&lt;",
+	">": "&gt;",
+};
+
+function streamEscapeText(data: string) {
+	return data.replace(/[&<>\u00A0]/g, (c) => streamEscapeTextMap[c]);
+}
+
+function streamEscapeAttribute(data: string) {
+	return data.replace(/["&\u00A0]/g, (c) => streamEscapeAttributeMap[c]);
+}
+
+function streamEncodeXml(data: string) {
+	return data.replace(/["&'<>]/g, (c) => streamEncodeXmlMap[c]);
+}
+
+function streamFormatAttributes(
+	attribs: Record<string, string>,
+	foreign: boolean
+) {
+	return Object_keys(attribs)
+		.map((key) => {
+			const value = attribs[key] ?? "";
+			if (foreign) {
+				key = streamForeignAttributeNames.get(key) ?? key;
+			}
+			if (!foreign && value === "") {
+				return key;
+			}
+			return `${key}="${foreign ? streamEncodeXml(value) : streamEscapeAttribute(value)}"`;
+		})
+		.join(" ");
+}
+
+type StreamElement = {
+	name: string;
+	fixedName: string;
+	ctx: StreamContext;
+	childrenCtx: StreamContext;
+	attribs: Record<string, string>;
+	state: "open" | "pending" | "script" | "csp";
+	rawText: string;
+	cspContent: string | undefined;
+	hasChildren: boolean;
+	injectAfter: string | null;
+};
+
+export class StreamingHtmlRewriter {
+	private readonly parser: Parser;
+	private readonly stack: StreamElement[] = [];
+	private readonly sink: (chunk: string) => void;
+
+	private buffer = "";
+	private buffering: boolean;
+
+	private firstElementSeen = false;
+	private firstElementIsHtml = false;
+	private htmlChildSeen = false;
+	private htmlTagEnd = -1;
+	private pendingSynth = false;
+	private headInjects: string | null = null;
+	private injectScriptsString = "";
+	private ended = false;
+
+	constructor(
+		private readonly context: ScramjetContext,
+		private readonly meta: URLMeta,
+		private readonly htmlcontext: HtmlContext,
+		sink: (chunk: string) => void
+	) {
+		this.sink = sink;
+		this.buffering = htmlcontext.loadScripts;
+		this.parser = new Parser(this, {
+			startingForeignContext: htmlcontext.foreignContext,
+		});
+	}
+
+	write(html: string) {
+		if (this.ended) {
+			throw new Error("StreamingHtmlRewriter stream already ended");
+		}
+
+		this.parser.write(html);
+	}
+
+	end(html = "") {
+		if (this.ended) {
+			return;
+		}
+
+		if (html) {
+			this.parser.write(html);
+		}
+
+		this.parser.end();
+		this.ended = true;
+	}
+
+	// -- parser callbacks ------------------------------------------------------
+
+	onparserinit() {}
+
+	onreset() {
+		this.stack.length = 0;
+	}
+
+	onerror(error: Error) {
+		throw error;
+	}
+
+	onopentagname() {}
+
+	onattribute() {}
+
+	oncdatastart() {}
+
+	oncdataend() {}
+
+	oncommentend() {}
+
+	onopentag(name: string, attribs: Record<string, string>, isImplied: boolean) {
+		// inject script placement decision. the document is "quirky" when a
+		// root-level element isn't <html> or <html>'s first element child
+		// isn't <head>/<body>; in that case injects go at position 0,
+		// otherwise at the top of <head> (synthesizing one if needed).
+		// note: like the buffered path, root-level elements appearing after
+		// </html> would revoke the decision in theory, but that's
+		// pathological markup that can't be replayed in a stream
+		if (this.buffering) {
+			const parent = this.stack[0];
+			if (!this.firstElementSeen) {
+				this.firstElementSeen = true;
+				if (name === "html") {
+					this.firstElementIsHtml = true;
+				} else {
+					this.flushInjectDecision("quirky");
+				}
+			} else if (this.firstElementIsHtml && !parent) {
+				// another root-level element after </html>: detectQuirks
+				// would rescan the tree, so re-decide here
+				if (name === "html") {
+					this.pendingSynth = true;
+				} else {
+					this.flushInjectDecision("quirky");
+				}
+			} else if (
+				this.firstElementIsHtml &&
+				!this.htmlChildSeen &&
+				parent?.name === "html" &&
+				name !== "html"
+			) {
+				this.htmlChildSeen = true;
+				if (name === "head") {
+					this.flushInjectDecision("head");
+				} else if (name === "body") {
+					this.flushInjectDecision("synth");
+				} else {
+					this.flushInjectDecision("quirky");
+				}
+			}
+		}
+
+		if (name === "base" && attribs.href !== undefined) {
+			this.meta.base = new _URL(attribs.href, this.meta.origin);
+		}
+
+		// render context, mirroring dom-serializer's renderTag
+		const parent = this.stack[0];
+		if (parent?.state === "pending") {
+			// tag completion depends on whether the element has children
+			parent.state = "open";
+			parent.hasChildren = true;
+			this.emit(">");
+		}
+		let ctx: StreamContext = parent ? parent.childrenCtx : "html";
+		if (
+			ctx === "foreign" &&
+			parent &&
+			streamForeignIntegrationPoints.has(parent.fixedName)
+		) {
+			ctx = "html";
+		}
+		if (ctx === "html" && streamForeignElements.has(name)) {
+			ctx = "foreign";
+		}
+		const fixedName =
+			ctx === "foreign"
+				? (streamForeignElementNames.get(name) ?? name)
+				: name;
+
+		// attribute rewriting, identical to traverseParsedHtml
+		for (const rule of htmlRules) {
+			for (const attr in rule) {
+				const sel = rule[attr.toLowerCase()];
+				if (typeof sel === "function") continue;
+
+				if (sel === "*" || sel.includes(name)) {
+					if (attribs[attr] !== undefined) {
+						const value = attribs[attr];
+						const v = rule.fn(value, this.context, this.meta, attribs);
+						if (v === null) delete attribs[attr];
+						else {
+							attribs[attr] = v;
+						}
+						attribs[`scramjet-attr-${attr}`] = value;
+					}
+				}
+			}
+		}
+		for (const [attr, value] of Object_entries(attribs)) {
+			if (eventAttributes.includes(attr)) {
+				attribs[`scramjet-attr-${attr}`] = value;
+				attribs[attr] = rewriteJs(
+					value as string,
+					`(inline ${attr} on element)`,
+					this.context,
+					this.meta
+				) as string;
+			}
+		}
+
+		const isCspMeta =
+			name === "meta" &&
+			attribs["http-equiv"] !== undefined &&
+			attribs["http-equiv"].toLowerCase() === "content-security-policy";
+		let cspContent: string | undefined;
+		if (isCspMeta) {
+			// same as rewriteHtmlInner: replaced with a comment
+			cspContent = attribs.content;
+		} else if (
+			name === "meta" &&
+			attribs["http-equiv"] !== undefined &&
+			attribs["http-equiv"].toLowerCase() === "refresh"
+		) {
+			const refresh = parseDeclarativeRefresh(attribs.content || "");
+			if (refresh && refresh.url !== null && refresh.url.length > 0) {
+				const rewritten = rewriteUrl(
+					refresh.url.trim(),
+					this.context,
+					this.meta
+				);
+				attribs.content =
+					attribs.content.slice(0, refresh.urlStart) +
+					rewritten +
+					attribs.content.slice(refresh.urlEnd);
+			}
+		}
+
+		const isRawText = name === "script" || name === "style";
+		const element: StreamElement = {
+			name,
+			fixedName,
+			ctx,
+			childrenCtx: ctx,
+			attribs,
+			state: isRawText
+				? "script"
+				: isCspMeta
+					? "csp"
+					: ctx === "foreign"
+						? "pending"
+						: "open",
+			rawText: "",
+			cspContent,
+			hasChildren: false,
+			injectAfter: this.headInjects,
+		};
+		this.headInjects = null;
+		this.stack.unshift(element);
+
+		if (element.state === "open") {
+			const attrStr = streamFormatAttributes(
+				attribs,
+				ctx === "foreign"
+			);
+			this.emit(
+				`<${fixedName}${attrStr ? " " + attrStr : ""}>`
+			);
+		} else if (element.state === "pending") {
+			// foreign context: completion (`>` or `/>`) depends on children
+			const attrStr = streamFormatAttributes(
+				attribs,
+				ctx === "foreign"
+			);
+			this.emit(`<${fixedName}${attrStr ? " " + attrStr : ""}`);
+		} else if (element.state === "script") {
+			// attrs are formatted when the tag is completed, since the
+			// script source backup attribute is added at close time
+			this.emit(`<${fixedName}`);
+		}
+
+		if (element.injectAfter !== null) {
+			this.emit(element.injectAfter);
+			element.injectAfter = null;
+		}
+
+		if (name === "html" && this.buffering) {
+			this.htmlTagEnd = this.buffer.length;
+		}
+	}
+
+	ontext(data: string) {
+		const top = this.stack[0];
+		if (!top) {
+			this.emit(streamEscapeText(data));
+			return;
+		}
+
+		top.hasChildren = true;
+
+		if (top.state === "script") {
+			top.rawText += data;
+			return;
+		}
+		if (top.state === "csp") {
+			return;
+		}
+		if (top.state === "pending") {
+			top.state = "open";
+			this.emit(">");
+		}
+
+		this.emit(this.escapeStreamText(data, top));
+	}
+
+	oncomment(data: string) {
+		const top = this.stack[0];
+		if (top) {
+			top.hasChildren = true;
+			if (top.state === "pending") {
+				top.state = "open";
+				this.emit(">");
+			}
+		}
+
+		this.emit(`<!--${data}-->`);
+	}
+
+	onprocessinginstruction(name: string, data: string) {
+		const top = this.stack[0];
+		if (top) {
+			top.hasChildren = true;
+			if (top.state === "pending") {
+				top.state = "open";
+				this.emit(">");
+			}
+		}
+
+		this.emit(`<${data}>`);
+	}
+
+	onclosetag(name: string, isImplied: boolean) {
+		if (
+			this.buffering &&
+			this.firstElementIsHtml &&
+			!this.htmlChildSeen &&
+			name === "html"
+		) {
+			// <html> closed with no element children: not quirky, defer the
+			// synthesized head until the next root-level element or the end,
+			// since a later <html> would become the html root instead
+			this.pendingSynth = true;
+		}
+
+		const idx = this.stack.findIndex((e) => e.name === name);
+		if (idx === -1) {
+			return;
+		}
+
+		for (let i = 0; i <= idx; i++) {
+			this.emitClose(this.stack.shift()!);
+		}
+	}
+
+	onend() {
+		if (this.buffering) {
+			if (this.pendingSynth) {
+				// a lone <html> (or several) with no element children
+				this.flushInjectDecision("synth");
+			} else {
+				// no elements seen at all (empty document, doctype only, ...)
+				this.flushInjectDecision("quirky");
+			}
+		}
+	}
+
+	// -- internals -------------------------------------------------------------
+
+	private emit(chunk: string) {
+		if (chunk === "") {
+			return;
+		}
+		if (this.buffering) {
+			this.buffer += chunk;
+		} else {
+			this.sink(chunk);
+		}
+	}
+
+	private escapeStreamText(data: string, parent: StreamElement) {
+		if (parent.childrenCtx === "foreign") {
+			return streamEncodeXml(data);
+		}
+		if (streamUnencodedElements.has(parent.fixedName)) {
+			return data;
+		}
+		return streamEscapeText(data);
+	}
+
+	private getInjectScriptsString() {
+		if (this.injectScriptsString === "") {
+			const script = (src: string) =>
+				new Element("script", { src, "scramjet-injected": "true" });
+			const injectScripts = this.context.interface.getInjectScripts(
+				this.meta,
+				undefined as unknown as DomHandler,
+				this.htmlcontext,
+				script
+			);
+			this.injectScriptsString = injectScripts
+				.map((element) => render(element, renderOptions))
+				.join("");
+		}
+
+		return this.injectScriptsString;
+	}
+
+	private flushInjectDecision(kind: "quirky" | "head" | "synth") {
+		const injects = this.getInjectScriptsString();
+		if (kind === "quirky") {
+			this.sink(injects);
+			this.sink(this.buffer);
+		} else if (kind === "head") {
+			// injects are emitted right after the <head> open tag
+			this.sink(this.buffer);
+			this.headInjects = injects;
+		} else {
+			// synthesize <head> with the injects right after the <html> open tag
+			if (this.htmlTagEnd >= 0 && this.htmlTagEnd <= this.buffer.length) {
+				this.sink(this.buffer.slice(0, this.htmlTagEnd));
+				this.sink(`<head>${injects}</head>`);
+				this.sink(this.buffer.slice(this.htmlTagEnd));
+			} else {
+				this.sink(this.buffer);
+				this.sink(`<head>${injects}</head>`);
+			}
+		}
+
+		this.buffer = "";
+		this.buffering = false;
+	}
+
+	private emitClose(element: StreamElement) {
+		if (element.state === "csp") {
+			this.emit(`<!--${element.cspContent}-->`);
+			return;
+		}
+
+		if (element.state === "pending") {
+			// foreign-context element with no children: self-close
+			this.emit("/>");
+			return;
+		}
+
+		if (element.state === "script") {
+			let content = "";
+			if (element.hasChildren) {
+				content = element.rawText;
+				if (element.name === "script") {
+					const typeAttr = element.attribs["type"];
+					if (typeAttr?.toLowerCase() === "importmap") {
+						try {
+							const map = JSON_parse(content);
+							if (map.imports) {
+								for (const key in map.imports) {
+									let url = map.imports[key];
+									if (typeof url === "string") {
+										url = rewriteUrl(url, this.context, this.meta, {
+											isModule: true,
+										});
+										map.imports[key] = url;
+									}
+								}
+							}
+							content = JSON_stringify(map);
+						} catch (e) {
+							dbg.error("Failed to parse importmap JSON:", e);
+						}
+					} else {
+						const scriptBlockType = getScriptBlockTypeString(
+							"type" in element.attribs
+								? element.attribs.type
+								: undefined,
+							"language" in element.attribs
+								? element.attribs.language
+								: undefined,
+							"type" in element.attribs,
+							"language" in element.attribs
+						);
+						if (isScriptType(scriptBlockType)) {
+							let js = content;
+							const module = isModuleScriptType(scriptBlockType);
+							element.attribs[
+								"scramjet-attr-script-source-src"
+							] = bytesToBase64(TextEncoder_encode(js));
+							const htmlcomment = /<!--[\s\S]*?-->/g;
+							js = js.replace(htmlcomment, "");
+							content = rewriteJs(
+								js,
+								"(inline script element)",
+								this.context,
+								this.meta,
+								module
+							) as string;
+						}
+					}
+				} else {
+					// style
+					content = rewriteCss(content, this.context, this.meta);
+				}
+			}
+
+			const attrStr = streamFormatAttributes(
+				element.attribs,
+				element.ctx === "foreign"
+			);
+			if (element.ctx === "foreign" && !element.hasChildren) {
+				this.emit(`${attrStr ? " " + attrStr : ""}/>`);
+				return;
+			}
+			this.emit(`${attrStr ? " " + attrStr : ""}>`);
+			if (element.hasChildren) {
+				this.emit(
+					element.childrenCtx === "foreign"
+						? streamEncodeXml(content)
+						: content
+				);
+			}
+			this.emit(`</${element.fixedName}>`);
+			return;
+		}
+
+		// plain open element
+		if (element.ctx === "foreign" || !streamSingleTags.has(element.name)) {
+			this.emit(`</${element.fixedName}>`);
+		}
+	}
+}

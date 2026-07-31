@@ -1,6 +1,6 @@
 import { createStore } from "dreamland/core";
 
-export type AvailableTransports = "libcurl" | "epoxy";
+export type AvailableTransports = "libcurl" | "epoxy" | "auto";
 
 export const AVAILABLE_TRANSPORTS: ReadonlyArray<{
 	value: AvailableTransports;
@@ -8,6 +8,7 @@ export const AVAILABLE_TRANSPORTS: ReadonlyArray<{
 }> = [
 	{ value: "libcurl", label: "Libcurl" },
 	{ value: "epoxy", label: "Epoxy" },
+	{ value: "auto", label: "Auto (self-healing)" },
 ];
 const DEFAULT_WISP_URL = import.meta.env.VITE_WISP_URL;
 const DEFAULT_TRANSPORT: AvailableTransports = "libcurl";
