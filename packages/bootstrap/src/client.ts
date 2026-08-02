@@ -1,5 +1,5 @@
 import { loadScript, registerSw } from "./clientcommon";
-import { BootstrapOptions } from "./common";
+import { BootstrapOptions, wispUrlWithToken } from "./common";
 import type { ProxyTransport } from "@mercuryworkshop/proxy-transports";
 import type EpoxyClient from "@mercuryworkshop/epoxy-transport";
 import type LibcurlClient from "@mercuryworkshop/libcurl-transport";
@@ -11,7 +11,10 @@ export async function init(cfg: BootstrapOptions) {
 }
 
 function resolvedWispPath(cfg: BootstrapOptions): string {
-	return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${cfg.wispPath}`;
+	return wispUrlWithToken(
+		`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${cfg.wispPath}`,
+		cfg.wispToken
+	);
 }
 
 async function constructTransport(

@@ -17,6 +17,7 @@ import {
 	SCRAMJET_UTILS_PACKAGE_NAME,
 	SCRAMJET_UTILS_PINNED_MAJOR_VERSION,
 	BootstrapOptions,
+	wispTokenMatches,
 } from "./common";
 import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./proxy-pool";
 
@@ -106,6 +107,13 @@ function routeUpgrade(
 ): boolean {
 	if (!req.url) return false;
 	if (!req.url.startsWith("/wisp/")) return false;
+	if (!wispTokenMatches(req.url, config.wispToken)) {
+		socket.write(
+			"HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+		);
+		socket.destroy();
+		return true;
+	}
 
 	const connOptions: Record<string, unknown> = {};
 	if (proxyFactory) {

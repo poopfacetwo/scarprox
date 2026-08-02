@@ -21,6 +21,7 @@ export const demoSettingsStore = createStore(
 		wispUrl: DEFAULT_WISP_URL,
 		homeUrl: DEFAULT_HOME_URL,
 		maxRequests: DEFAULT_MAX_REQUESTS,
+		history: [] as string[],
 	},
 	{
 		ident: "scramjet-demo-settings",

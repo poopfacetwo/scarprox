@@ -12,18 +12,21 @@ const LEVEL_FLAGS: Record<SecurityLevel, Partial<ScramjetFlags>> = {
 		blockWebRTC: true,
 		blockDataUrls: true,
 		spoofHardware: true,
+		spoofFingerprint: true,
 	},
 	// Privacy for the big leaks, keep compatibility for the rest.
 	balanced: {
 		blockWebRTC: true,
 		blockDataUrls: false,
 		spoofHardware: true,
+		spoofFingerprint: true,
 	},
 	// Minimal interception: only what's needed to proxy at all.
 	permissive: {
 		blockWebRTC: false,
 		blockDataUrls: false,
 		spoofHardware: false,
+		spoofFingerprint: false,
 	},
 };
 
@@ -43,7 +46,11 @@ export function normalizeSecurityLevel(level: unknown): SecurityLevel {
  * (optionally narrowed by siteFlags).
  */
 export function securityFlagEnabled(
-	flag: "blockWebRTC" | "blockDataUrls" | "spoofHardware",
+	flag:
+		| "blockWebRTC"
+		| "blockDataUrls"
+		| "spoofHardware"
+		| "spoofFingerprint",
 	config: ScramjetConfig,
 	url: URL
 ): boolean {

@@ -31,7 +31,12 @@ export function flagEnabled(
 
 	// Partial configs (e.g. a controller passing only siteFlags) may leave a
 	// flag unset; fall back to the value implied by the security level.
-	if (flag === "blockWebRTC" || flag === "blockDataUrls") {
+	if (
+		flag === "blockWebRTC" ||
+		flag === "blockDataUrls" ||
+		flag === "spoofHardware" ||
+		flag === "spoofFingerprint"
+	) {
 		return securityFlagEnabled(flag, context.config, url);
 	}
 

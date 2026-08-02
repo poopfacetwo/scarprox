@@ -1,29 +1,34 @@
 import { ScramjetClient } from "@client/index";
 import { Object_keys, Reflect_get, Reflect_ownKeys } from "@/shared/snapshot";
+import { frameNamespace } from "@/shared/framenamespace";
 
 export default function (client: ScramjetClient, self: Self) {
+	// host + frame id: frames of the same site get separate stores, so one
+	// proxied frame can't read or correlate with another's persisted data
+	const prefix = client.url.host + "@" + frameNamespace(client) + "@";
+
 	const handler: ProxyHandler<Storage> = {
 		get(target, prop) {
 			switch (prop) {
 				case "getItem":
 					return (key: string) => {
-						return target.getItem(client.url.host + "@" + key);
+						return target.getItem(prefix + key);
 					};
 
 				case "setItem":
 					return (key: string, value: string) => {
-						return target.setItem(client.url.host + "@" + key, value);
+						return target.setItem(prefix + key, value);
 					};
 
 				case "removeItem":
 					return (key: string) => {
-						return target.removeItem(client.url.host + "@" + key);
+						return target.removeItem(prefix + key);
 					};
 
 				case "clear":
 					return () => {
 						for (const key in Object_keys(target)) {
-							if (key.startsWith(client.url.host)) {
+							if (key.startsWith(prefix)) {
 								target.removeItem(key);
 							}
 						}
@@ -32,7 +37,7 @@ export default function (client: ScramjetClient, self: Self) {
 				case "key":
 					return (index: number) => {
 						const keys = Object_keys(target).filter((key) =>
-							key.startsWith(client.url.host)
+							key.startsWith(prefix)
 						);
 
 						return target.getItem(keys[index]);
@@ -40,7 +45,7 @@ export default function (client: ScramjetClient, self: Self) {
 
 				case "length":
 					return Object_keys(target).filter((key) =>
-						key.startsWith(client.url.host)
+						key.startsWith(prefix)
 					).length;
 
 				default:
@@ -48,38 +53,36 @@ export default function (client: ScramjetClient, self: Self) {
 						return Reflect_get(target, prop);
 					}
 
-					return target.getItem(client.url.host + "@" + (prop as string));
+					return target.getItem(prefix + (prop as string));
 			}
 		},
 
 		set(target, prop, value) {
-			target.setItem(client.url.host + "@" + (prop as string), value);
+			target.setItem(prefix + (prop as string), value);
 
 			return true;
 		},
 
 		has(target, prop) {
-			return target.getItem(client.url.host + "@" + (prop as string)) !== null;
+			return target.getItem(prefix + (prop as string)) !== null;
 		},
 
 		ownKeys(target) {
 			return Reflect_ownKeys(target)
-				.filter((f) => typeof f === "string" && f.startsWith(client.url.host))
+				.filter((f) => typeof f === "string" && f.startsWith(prefix))
 				.map((f) =>
-					typeof f === "string" ? f.substring(client.url.host.length + 1) : f
+					typeof f === "string" ? f.substring(prefix.length) : f
 				);
 		},
 
 		getOwnPropertyDescriptor(target, property) {
 			// TODO: probably not right
-			if (
-				target.getItem(client.url.host + "@" + (property as string)) === null
-			) {
+			if (target.getItem(prefix + (property as string)) === null) {
 				return undefined;
 			}
 
 			return {
-				value: target.getItem(client.url.host + "@" + (property as string)),
+				value: target.getItem(prefix + (property as string)),
 				enumerable: true,
 				configurable: true,
 				writable: true,
@@ -87,10 +90,7 @@ export default function (client: ScramjetClient, self: Self) {
 		},
 
 		defineProperty(target, property, attributes) {
-			target.setItem(
-				client.url.host + "@" + (property as string),
-				attributes.value
-			);
+			target.setItem(prefix + (property as string), attributes.value);
 
 			return true;
 		},

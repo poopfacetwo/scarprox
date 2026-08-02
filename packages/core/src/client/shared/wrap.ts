@@ -60,6 +60,35 @@ export function createWrapFn(client: ScramjetClient, self: GlobalThis) {
 }
 
 export const order = 4;
+
+// A location-like stub for windows that are *outside* the proxy context (e.g.
+// the controller page that hosts the proxied iframes). Frame-busting sites do
+// `top.location = "..."` / `top.location.href = "..."` to drag the whole tab
+// away from the proxy; writes to this stub are no-ops and reads return empty
+// values, so the attempt silently fails and the site can't even confirm it's
+// embedded.
+const frameBustLocation = {
+	href: "",
+	ancestorOrigins: [],
+	origin: "",
+	protocol: "",
+	host: "",
+	hostname: "",
+	port: "",
+	pathname: "",
+	search: "",
+	hash: "",
+	assign() {},
+	replace() {},
+	reload() {},
+	toString() {
+		return "";
+	},
+} as unknown as Location & { navigateTo?: (url: string) => void };
+
+const isWindowLike = (w: unknown): boolean =>
+	!!w && typeof w === "object" && (w as { window?: unknown }).window === w;
+
 export default function (client: ScramjetClient, self: GlobalThis) {
 	Object_defineProperty(self, client.config.globals.wrapfn, {
 		value: client.wrapfn,
@@ -103,6 +132,27 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 					return client.locationProxy;
 				}
 
+				// A window that's itself inside the proxy context (a proxied
+				// parent/top frame) navigates through its own client.
+				if (
+					this &&
+					typeof this === "object" &&
+					SCRAMJETCLIENT in this
+				) {
+					const otherClient = (this as any)[SCRAMJETCLIENT] as
+						| ScramjetClient
+						| undefined;
+					if (otherClient?.locationProxy) {
+						return otherClient.locationProxy;
+					}
+				}
+
+				// A real window outside the proxy context (frame busting):
+				// hand out the no-op stub so navigation attempts die silently.
+				if (isWindowLike(this)) {
+					return frameBustLocation;
+				}
+
 				return this.location;
 			},
 			set(value: any) {
@@ -111,6 +161,22 @@ export default function (client: ScramjetClient, self: GlobalThis) {
 
 					return;
 				}
+
+				if (this && typeof this === "object" && SCRAMJETCLIENT in this) {
+					const otherClient = (this as any)[SCRAMJETCLIENT] as
+						| ScramjetClient
+						| undefined;
+					if (otherClient) {
+						otherClient.url = value;
+						return;
+					}
+				}
+
+				// ignore frame-busting navigation attempts
+				if (isWindowLike(this)) {
+					return;
+				}
+
 				this.location = value;
 			},
 			configurable: false,

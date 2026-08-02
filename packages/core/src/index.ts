@@ -49,6 +49,7 @@ export const defaultConfig: ScramjetConfig = {
 		blockWebRTC: true,
 		blockDataUrls: false,
 		spoofHardware: true,
+		spoofFingerprint: true,
 	},
 	siteFlags: {},
 	maskedfiles: [],

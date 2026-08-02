@@ -3,7 +3,7 @@ import type { ScramjetFlags } from "@mercuryworkshop/scramjet";
 import { defaultConfigDev } from "@mercuryworkshop/scramjet";
 import { cachePlugin, controller } from "..";
 
-const flagStore = createStore<ScramjetFlags>(
+export const flagStore = createStore<ScramjetFlags>(
 	{
 		...defaultConfigDev.flags,
 	},
@@ -36,6 +36,11 @@ const flagDescriptions: Record<keyof ScramjetFlags, string> = {
 	debugTrampolines: "Show proxied api in stack traces (debug feature)",
 	debugSourceURL:
 		"Make debugger recognize javascript source urls consistently (debug feature)",
+	blockWebRTC: "Block WebRTC connections to prevent IP leaks",
+	blockDataUrls: "Block data: URLs from being used to fetch resources",
+	spoofHardware: "Spoof hardware concurrency and device memory",
+	spoofFingerprint:
+		"Randomize canvas, WebGL, audio, timezone, and screen fingerprint per session",
 };
 
 const FlagEditor: Component<

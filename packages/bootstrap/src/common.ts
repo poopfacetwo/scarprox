@@ -48,6 +48,13 @@ export type BootstrapOptions = {
 	swPath: string;
 
 	wispPath: string;
+	/**
+	 * Optional shared secret required on every Wisp connection. When set, the
+	 * server rejects upgrades that don't carry `?token=<secret>` (appended by
+	 * the bootstrap client automatically), so only pages served by this
+	 * proxy can use the tunnel.
+	 */
+	wispToken?: string;
 
 	scramjetBundlePath: string;
 	scramjetWasmPath: string;
@@ -73,8 +80,7 @@ export type BootstrapOptions = {
 	proxyPool?: ProxyPoolConfig;
 };
 
-export const defaultConfig: Partial<BootstrapOptions> = {
-	transport: "libcurl",
+export const defaultConfig: Partial<BootstrapOptions> = {	transport: "libcurl",
 	swPath: "/sw.js",
 	wispPath: "/wisp/",
 
@@ -90,3 +96,32 @@ export const defaultConfig: Partial<BootstrapOptions> = {
 	scramjetWasmPath: "/scram/scramjet.wasm",
 	scramjetUtilsBundlePath: "/scram/scramjet-utils.js",
 };
+
+/**
+ * Constant-time comparison for the Wisp auth token: true when `url` carries
+ * `?token=<expected>` (or when no token is configured). Used on the server
+ * side to gate Wisp upgrades.
+ */
+export function wispTokenMatches(
+	url: string | undefined,
+	expected: string | undefined
+): boolean {
+	if (!expected) return true;
+	if (!url) return false;
+	const provided = new URL(url, "http://localhost").searchParams.get("token");
+	if (!provided || provided.length !== expected.length) return false;
+	let diff = 0;
+	for (let i = 0; i < expected.length; i++) {
+		diff |= provided.charCodeAt(i) ^ expected.charCodeAt(i);
+	}
+	return diff === 0;
+}
+
+/** Append the auth token to a wisp URL (used by the bootstrap client). */
+export function wispUrlWithToken(
+	url: string,
+	token: string | undefined
+): string {
+	if (!token) return url;
+	return url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(token);
+}

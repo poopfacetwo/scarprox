@@ -27,6 +27,8 @@ export type RequestEntry = {
 	status?: number;
 	statusText?: string;
 	durationMs?: number;
+	ttfbMs?: number;
+	rewriteMs?: number;
 	contentType?: string;
 	requestHeadersPre?: Array<[string, string]>;
 	requestHeaders?: Array<[string, string]>;
@@ -606,6 +608,7 @@ const RequestViewer: Component<
 		pendingRequestsUpdater?: ((prev: RequestEntry[]) => RequestEntry[]) | null;
 		requestIdByRequest: WeakMap<object, string>;
 		requestStartByRequest: WeakMap<object, number>;
+		requestTtfbAtByRequest: WeakMap<object, number>;
 	},
 	{}
 > = function () {
@@ -624,6 +627,7 @@ const RequestViewer: Component<
 	this.pendingRequestsUpdater ??= null;
 	this.requestIdByRequest ??= new WeakMap();
 	this.requestStartByRequest ??= new WeakMap();
+	this.requestTtfbAtByRequest ??= new WeakMap();
 
 	const isNearBottom = (el: HTMLElement) =>
 		el.scrollHeight - el.clientHeight - el.scrollTop <= 8;
@@ -860,6 +864,18 @@ const RequestViewer: Component<
 			async (context: any, props: any) => {
 				const id = this.requestIdByRequest.get(context.request as object);
 				if (!id) return;
+				const ttfbAt = performance.now();
+				this.requestTtfbAtByRequest.set(
+					context.request as object,
+					ttfbAt
+				);
+				const ttfbStart = this.requestStartByRequest.get(
+					context.request as object
+				);
+				const ttfbMs =
+					ttfbStart !== undefined
+						? Math.max(0, Math.round(ttfbAt - ttfbStart))
+						: undefined;
 				const inspectedResponse = props.response;
 				const preHeaders = getResponseHeaders(inspectedResponse);
 				const preContentType = getHeaderValue(preHeaders, "content-type");
@@ -903,6 +919,7 @@ const RequestViewer: Component<
 						if (entry.id !== id) return entry;
 						const nextEntry = {
 							...entry,
+							ttfbMs,
 							responseHeadersPre: preHeaders,
 							responseBodyPreviewPre: preBodyInfo.preview,
 							responseBodySizePre: preBodyInfo.size,
@@ -925,6 +942,13 @@ const RequestViewer: Component<
 			const durationMs =
 				start !== undefined
 					? Math.max(0, Math.round(performance.now() - start))
+					: undefined;
+			const ttfbAt = this.requestTtfbAtByRequest.get(
+				context.request as object
+			);
+			const rewriteMs =
+				start !== undefined && ttfbAt !== undefined
+					? Math.max(0, Math.round(performance.now() - ttfbAt))
 					: undefined;
 			const contentType = inspectedResponse?.headers?.get?.("content-type");
 			const respHeaders = getResponseHeaders(inspectedResponse);
@@ -984,6 +1008,7 @@ const RequestViewer: Component<
 						status: props.response.status,
 						statusText: props.response.statusText,
 						durationMs,
+						rewriteMs,
 						contentType,
 						responseHeaders: respHeaders,
 						responseBodyPreview: respBodyInfo.preview,
@@ -1000,7 +1025,7 @@ const RequestViewer: Component<
 	};
 	const activeSignal = use(this.active ?? false, browserState.frame).map(
 		([active, frame]) => {
-			if (active) initPlugin(frame);
+			if (active && frame) initPlugin(frame);
 			return active;
 		}
 	);

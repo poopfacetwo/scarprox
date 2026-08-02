@@ -25,6 +25,7 @@ import {
 } from "@mercuryworkshop/scramjet";
 import { CONTROLLERFRAME } from "./symbols";
 import type {
+	ControllerTransportHooks,
 	FrameInitHooks,
 	SerializedCookieSyncEntry,
 	TransportToController,
@@ -33,6 +34,7 @@ import type {
 	SWbound,
 	WebSocketMessage,
 	FrameErrorHooks,
+	TransferResponse,
 } from "./types";
 import { assertRuntimeScramjetVersion } from "./version";
 
@@ -267,6 +269,8 @@ export class Controller {
 	private cookieSyncPromise: Promise<void> | null = null;
 	private cookieSyncDirty = true;
 	private cookieSyncChannel = new BroadcastChannel(BROADCASTCHANNEL_NAME);
+	/** Transport health hooks; see `ControllerTransportHooks`. */
+	transportHooks = Tap.create<ControllerTransportHooks>();
 
 	private wasmAlreadyFetched = false;
 	private wasmPayload: string | null = null;
@@ -330,6 +334,42 @@ export class Controller {
 			const path = new URL(data.rawUrl).pathname;
 			const frame = this.frames.find((f) => path.startsWith(f.prefix));
 			if (!frame) throw new Error("No frame found for request");
+
+			// Reusable across the primary attempt and the one-shot retry
+			// after a transport swap (see the catch below).
+			const doFetch = async (): Promise<[TransferResponse, Transferable[]]> => {
+				const sjheaders = ScramjetHeaders.fromRawHeaders(data.initialHeaders);
+
+				const fetchresponse = await frame.fetchHandler.handleFetch({
+					initialHeaders: sjheaders,
+					rawClientUrl: data.rawClientUrl
+						? new URL(data.rawClientUrl)
+						: undefined,
+					rawUrl: new URL(data.rawUrl),
+					rawReferrer: data.rawReferrer,
+					rawDestination: data.destination,
+					method: data.method,
+					mode: data.mode,
+					referrer: data.referrer,
+					body: data.body,
+					cache: data.cache,
+					clientId: data.clientId,
+				});
+
+				return [
+					{
+						body: fetchresponse.body,
+						status: fetchresponse.status,
+						statusText: fetchresponse.statusText,
+						headers: fetchresponse.headers.toRawHeaders(),
+					},
+					fetchresponse.body instanceof ReadableStream ||
+					fetchresponse.body instanceof ArrayBuffer
+						? [fetchresponse.body]
+						: [],
+				];
+			};
+
 			try {
 				// doesn't actually *load* every request, but hold up requests until the promise finishes
 				await this.loadSavedCookies();
@@ -361,55 +401,54 @@ export class Controller {
 					];
 				}
 
-				const sjheaders = ScramjetHeaders.fromRawHeaders(data.initialHeaders);
-
-				const fetchresponse = await frame.fetchHandler.handleFetch({
-					initialHeaders: sjheaders,
-					rawClientUrl: data.rawClientUrl
-						? new URL(data.rawClientUrl)
-						: undefined,
-					rawUrl: new URL(data.rawUrl),
-					rawReferrer: data.rawReferrer,
-					rawDestination: data.destination,
-					method: data.method,
-					mode: data.mode,
-					referrer: data.referrer,
-					body: data.body,
-					cache: data.cache,
-					clientId: data.clientId,
-				});
-
-				return [
-					{
-						body: fetchresponse.body,
-						status: fetchresponse.status,
-						statusText: fetchresponse.statusText,
-						headers: fetchresponse.headers.toRawHeaders(),
-					},
-					fetchresponse.body instanceof ReadableStream ||
-					fetchresponse.body instanceof ArrayBuffer
-						? [fetchresponse.body]
-						: [],
-				];
+				return await doFetch();
 			} catch (e) {
-				const reqcontext: typeof frame.hooks.error.request.context = {
-					rawrequest: data,
-					error: e,
-				};
-				const reqprops: typeof frame.hooks.error.request.props = {
-					setResponse: undefined,
-					suppressError: false,
-				};
-				await Tap.dispatch(frame.hooks.error.request, reqcontext, reqprops);
-				if (!reqprops.suppressError) {
-					console.error("Error in controller request handler:", e);
-				}
-				if (reqprops.setResponse) {
-					return [reqprops.setResponse, []];
-				}
-				throw e;
+			const reqcontext: typeof frame.hooks.error.request.context = {
+				rawrequest: data,
+				error: e,
+			};
+			const reqprops: typeof frame.hooks.error.request.props = {
+				setResponse: undefined,
+				suppressError: false,
+			};
+			await Tap.dispatch(frame.hooks.error.request, reqcontext, reqprops);
+			if (!reqprops.suppressError) {
+				console.error("Error in controller request handler:", e);
 			}
-		},
+			if (reqprops.setResponse) {
+				return [reqprops.setResponse, []];
+			}
+
+			// Transport health check: give a subscriber (usually the app that
+			// owns the transport) a chance to swap in a fresh transport and
+			// have the failed request retried once with it.
+			const trcontext: ControllerTransportHooks["error"]["context"] = {
+				error: e,
+			};
+			const trprops: ControllerTransportHooks["error"]["props"] = {
+				setTransport: undefined,
+			};
+			await Tap.dispatch(this.transportHooks.error, trcontext, trprops);
+			if (trprops.setTransport) {
+				this.setTransport(trprops.setTransport);
+				console.warn(
+					"Transport swapped after failure; retrying request once:",
+					data.rawUrl
+				);
+				try {
+					return await doFetch();
+				} catch (retryError) {
+					console.error(
+						"Retry with fresh transport failed:",
+						retryError
+					);
+					throw retryError;
+				}
+			}
+
+			throw e;
+		}
+	},
 		initRemoteTransport: async (port) => {
 			const rpc = new RpcHelper<TransportToController, ControllerToTransport>(
 				{

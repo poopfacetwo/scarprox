@@ -34,6 +34,12 @@ export type ScramjetFlags = {
 	blockDataUrls: boolean;
 	/** Report spoofed navigator.hardwareConcurrency / deviceMemory values. */
 	spoofHardware: boolean;
+	/**
+	 * Randomize fingerprinting surfaces: canvas (getImageData / toDataURL),
+	 * WebGL (vendor / renderer / readPixels), audio (sampleRate), timezone
+	 * (getTimezoneOffset / Intl timeZone) and screen dimensions.
+	 */
+	spoofFingerprint: boolean;
 };
 
 /**

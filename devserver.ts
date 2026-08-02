@@ -18,6 +18,7 @@ import {
 import rspackConfig from "./rspack.config.ts";
 import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./packages/bootstrap/src/proxy-pool.ts";
 import type { ProxyPoolConfig } from "./packages/bootstrap/src/common.ts";
+import { wispTokenMatches, wispUrlWithToken } from "./packages/bootstrap/src/common.ts";
 
 const image = await fs.readFile("./assets/scramjet-mini-noalpha.png");
 
@@ -33,13 +34,26 @@ const version = packagejson.version;
 const DEMO_PORT = process.env.DEMO_PORT || 4141;
 const WISP_PORT = process.env.WISP_PORT || 4142;
 
+// Optional shared secret for the wisp tunnel: when set, the dev server
+// rejects wisp upgrades that don't carry ?token=<secret>, and the demo's
+// wisp URL is stamped with the token so the browser always sends it.
+const WISP_TOKEN = process.env.WISP_TOKEN || undefined;
+
 if (process.env.VITE_WISP_URL) {
-	process.env.VITE_WISP_URL = normalizeWebsocketUrl(process.env.VITE_WISP_URL);
+	process.env.VITE_WISP_URL = wispUrlWithToken(
+		normalizeWebsocketUrl(process.env.VITE_WISP_URL),
+		WISP_TOKEN
+	);
 } else if (process.env.CODESPACE_NAME) {
-	process.env.VITE_WISP_URL =
-		`wss://${process.env.CODESPACE_NAME}-${WISP_PORT}.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}/`;
+	process.env.VITE_WISP_URL = wispUrlWithToken(
+		`wss://${process.env.CODESPACE_NAME}-${WISP_PORT}.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}/`,
+		WISP_TOKEN
+	);
 } else {
-	process.env.VITE_WISP_URL = `ws://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${WISP_PORT}/`;
+	process.env.VITE_WISP_URL = wispUrlWithToken(
+		`ws://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${WISP_PORT}/`,
+		WISP_TOKEN
+	);
 }
 
 let proxyFactory: ProxySocketFactory | null = null;
@@ -66,6 +80,13 @@ wisp.options.allow_private_ips = true;
 wisp.options.allow_loopback_ips = true;
 
 wispserver.on("upgrade", (req, socket, head) => {
+	if (WISP_TOKEN && !wispTokenMatches(req.url, WISP_TOKEN)) {
+		socket.write(
+			"HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+		);
+		socket.destroy();
+		return;
+	}
 	const connOptions: Record<string, unknown> = {};
 	if (proxyFactory) {
 		connOptions.TCPSocket = class extends WispProxyTCPSocket {
