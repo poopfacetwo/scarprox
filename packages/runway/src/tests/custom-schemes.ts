@@ -84,7 +84,7 @@ export default [
 				await setupFrameNavigationInterception(page);
 
 			try {
-				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
+				await navigate(`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/`);
 
 				// Wait for the link to be visible
 				const link = frame.locator("#custom-link");
@@ -133,7 +133,7 @@ export default [
 				await setupFrameNavigationInterception(page);
 
 			try {
-				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
+				await navigate(`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/`);
 
 				const link = frame.locator("#mailto-link");
 				await link.waitFor({ state: "visible", timeout: 5000 });
@@ -178,7 +178,7 @@ export default [
 				await setupFrameNavigationInterception(page);
 
 			try {
-				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
+				await navigate(`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/`);
 
 				const link = frame.locator("#tel-link");
 				await link.waitFor({ state: "visible", timeout: 5000 });
@@ -224,7 +224,7 @@ export default [
 				await setupFrameNavigationInterception(page);
 
 			try {
-				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
+				await navigate(`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/`);
 
 				const btn = frame.locator("#navigate-btn");
 				await btn.waitFor({ state: "visible", timeout: 5000 });
@@ -272,7 +272,7 @@ export default [
 				await setupFrameNavigationInterception(page);
 
 			try {
-				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
+				await navigate(`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/`);
 
 				const btn = frame.locator("#replace-btn");
 				await btn.waitFor({ state: "visible", timeout: 5000 });
@@ -327,7 +327,7 @@ export default [
 				await setupFrameNavigationInterception(page);
 
 			try {
-				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
+				await navigate(`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/`);
 
 				// Click button to create the anchor
 				const btn = frame.locator("#create-and-click");
@@ -382,7 +382,7 @@ export default [
 				await setupFrameNavigationInterception(page);
 
 			try {
-				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
+				await navigate(`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/`);
 
 				const submitBtn = frame.locator("#submit-btn");
 				await submitBtn.waitFor({ state: "visible", timeout: 5000 });
@@ -429,7 +429,7 @@ export default [
 				await setupFrameNavigationInterception(page);
 
 			try {
-				await navigate(`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/`);
+				await navigate(`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/`);
 
 				// Click each link and verify navigation is attempted
 				const expectedSchemes = [

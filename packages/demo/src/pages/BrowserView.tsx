@@ -210,7 +210,7 @@ export const Omnibox: Component = function (cx) {
 	const matches = use(
 		browserState.url,
 		demoSettingsStore.history,
-		use(omniboxState.focused)
+		omniboxState.focused
 	).map(([url, history, focused]) => {
 		const query = url.trim().toLowerCase();
 		if (!focused || !query) {

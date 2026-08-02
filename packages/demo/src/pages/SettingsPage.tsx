@@ -217,7 +217,7 @@ const SettingsView: Component<
 						this.wispUrlInput = (e.target as HTMLInputElement).value;
 					}}
 				/>
-				<span class="hint">Example: ws://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:4142/</span>
+				<span class="hint">Example: ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:4142/</span>
 			</label>
 
 			<label class="field">

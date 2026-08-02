@@ -51,7 +51,7 @@ if (process.env.VITE_WISP_URL) {
 	);
 } else {
 	process.env.VITE_WISP_URL = wispUrlWithToken(
-		`ws://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${WISP_PORT}/`,
+		`ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${WISP_PORT}/`,
 		WISP_TOKEN
 	);
 }
@@ -124,7 +124,7 @@ const lines = [
 	black()(`${highlight("SCRAMJET DEV SERVER")}`),
 	black()(
 		`${accent("demo")} ${connector} ${urlColor(
-			`http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${DEMO_PORT}/`
+			`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${DEMO_PORT}/`
 		)}`
 	),
 	black()(

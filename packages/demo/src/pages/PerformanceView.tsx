@@ -208,13 +208,17 @@ const PerformanceView: Component<
 			<div class="perf-section-title">Environment</div>
 			<div class="perf-grid">
 				<div class="perf-card">
-					<span class="perf-value">{use(formatMemory())}</span>
+					<span class="perf-value">{formatMemory()}</span>
 					<span class="perf-label">Controller heap (estimate)</span>
 				</div>
 				<div class="perf-card">
 					<span class="perf-value">
-						<span class={`health-dot ${transportStatus.map((s) => s.cls)}`} />
-						{transportStatus.map((s) => s.label)}
+						{transportStatus.map((s) => (
+							<span>
+								<span class={`health-dot ${s.cls}`} />
+								{s.label}
+							</span>
+						))}
 					</span>
 					<span class="perf-label">Transport</span>
 				</div>

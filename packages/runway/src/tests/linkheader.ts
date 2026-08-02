@@ -8,7 +8,7 @@ export default [
 				if (req.url === "/") {
 					res.writeHead(200, {
 						"Content-Type": "text/html",
-						Link: `<http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/script.js>; rel="preload"; as="script"`,
+						Link: `<http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/script.js>; rel="preload"; as="script"`,
 					});
 					res.end();
 				} else if (req.url === "/script.js") {
@@ -31,7 +31,7 @@ export default [
 				if (req.url === "/") {
 					res.writeHead(200, {
 						"Content-Type": "text/html",
-						Link: `<http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/script1.js>; rel="preload"; as="script", <http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/script2.js>; rel="preload"; as="script"`,
+						Link: `<http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/script1.js>; rel="preload"; as="script", <http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/script2.js>; rel="preload"; as="script"`,
 					});
 					res.end();
 				} else if (req.url === "/script1.js") {
@@ -59,7 +59,7 @@ export default [
 	serverTest({
 		name: "linkheader-next-prev",
 		start: async (server, port) => {
-			const link = `<http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/page2>; rel="next", <http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/page0>; rel="prev"`;
+			const link = `<http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/page2>; rel="next", <http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/page0>; rel="prev"`;
 			server.on("request", (req, res) => {
 				if (req.url === "/") {
 					res.writeHead(200, {
@@ -93,7 +93,7 @@ export default [
 	serverTest({
 		name: "linkheader-next-prev-xhr",
 		start: async (server, port) => {
-			const link = `<http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/page2>; rel="next", <http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/page0>; rel="prev"`;
+			const link = `<http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/page2>; rel="next", <http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/page0>; rel="prev"`;
 			server.on("request", (req, res) => {
 				if (req.url === "/") {
 					res.writeHead(200, {

@@ -33,8 +33,8 @@ if [ -f "staticbuild/typedoc-dev/index.html" ]; then
 fi
 
 cd staticbuild
-echo "Demo server starting at http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:3000"
-echo "TypeDoc available at http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:3000/typedoc"
+echo "Demo server starting at http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:3000"
+echo "TypeDoc available at http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:3000/typedoc"
 npx serve -l 3000 &
 SERVER_PID=$!
 
