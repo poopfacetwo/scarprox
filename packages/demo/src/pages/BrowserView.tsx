@@ -507,14 +507,14 @@ BrowserView.style = css`
     :scope {
         flex: 1;
         width: 100%;
-        height: 100%;
         min-width: 0;
         min-height: 0;
         display: none;
-        grid-template-rows: auto 1fr;
+        flex-direction: column;
+        position: relative;
     }
     :scope.active {
-        display: grid;
+        display: flex;
     }
 
     .tab-strip {
@@ -525,6 +525,9 @@ BrowserView.style = css`
         background: #0a0a0a;
         border-bottom: 1px solid #2a2a2a;
         overflow-x: auto;
+        flex-shrink: 0;
+        position: relative;
+        z-index: 1;
     }
     .tab-item {
         display: inline-flex;
@@ -607,10 +610,16 @@ BrowserView.style = css`
     }
 
     .frames-container {
-        min-height: 0;
-        position: relative;
-        overflow: hidden;
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        background: #000;
+        border-bottom: 2px solid #1a1a1a;
     }
+
     .tab-iframe {
         position: absolute;
         top: 0;
@@ -621,6 +630,7 @@ BrowserView.style = css`
         height: 100%;
         background: white;
         border: none;
+        display: block;
     }
 `;
 

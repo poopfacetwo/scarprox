@@ -248,6 +248,9 @@ App.style = css`
 	.requests-panel {
 		flex-direction: column;
 	}
+	.browser-panel {
+		flex-direction: column;
+	}
 	.playground-panel {
 		width: 100%;
 		min-width: 0;
