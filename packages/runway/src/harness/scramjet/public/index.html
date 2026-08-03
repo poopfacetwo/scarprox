@@ -63,7 +63,7 @@
 				statusEl.textContent = "Initializing controller...";
 
 				const innerTransport = new LibcurlClient({
-					wisp: "ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:4501/",
+					wisp: "ws://${process.env.CODESPACE_NAME}-4141.app.github.dev:4501/",
 				});
 				const transport = new RunwayCleartextHttpsTransport(innerTransport);
 

@@ -112,7 +112,7 @@ async function main() {
 		"./harness/scramjet/index.ts"
 	);
 	await startHarness();
-	const harnessUrl = `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${HARNESS_PORT}`;
+	const harnessUrl = `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${HARNESS_PORT}`;
 	console.log(`\n📡 Harness running at ${harnessUrl}`);
 
 	// Launch browser

@@ -696,14 +696,14 @@ async function main() {
 			"./harness/scramjet/index.ts"
 		);
 		await startHarness();
-		scramjetUrl = `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${HARNESS_PORT}`;
+		scramjetUrl = `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${HARNESS_PORT}`;
 		console.log(`📡 Scramjet harness running at ${scramjetUrl}`);
 		if (needsBareHarness) {
 			const { startBareHarness, BARE_PORT } = await import(
 				"./harness/bare/index.ts"
 			);
 			await startBareHarness();
-			bareUrl = `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${BARE_PORT}`;
+			bareUrl = `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${BARE_PORT}`;
 			console.log(`📡 Bare harness running at ${bareUrl}`);
 		}
 		console.log();

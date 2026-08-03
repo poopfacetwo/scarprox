@@ -340,13 +340,13 @@ function maybeServeRedirect(
 	const redirection = requestUrl.searchParams.get("redirection");
 	if (!redirection || redirection === "no-redirect") return false;
 
-	const hostHeader = request.headers.host || "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev";
+	const hostHeader = request.headers.host || "${process.env.CODESPACE_NAME}-4141.app.github.dev";
 	const currentHost = stripPort(hostHeader);
 	const currentProtocol = request.socket.encrypted ? "https:" : "http:";
 	const target = new URL(requestUrl.toString());
 	target.searchParams.delete("redirection");
 
-	const swapHost = currentHost === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" ? "127.0.0.1" : "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev";
+	const swapHost = currentHost === "${process.env.CODESPACE_NAME}-4141.app.github.dev" ? "127.0.0.1" : "${process.env.CODESPACE_NAME}-4141.app.github.dev";
 	const pickPort = (protocol: string) =>
 		protocol === "https:" ? ports.httpsPort : ports.httpPort;
 
@@ -422,9 +422,9 @@ async function createWptServer(): Promise<{
 		response: ServerResponse
 	) => {
 		try {
-			const hostHeader = request.headers.host || "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev";
+			const hostHeader = request.headers.host || "${process.env.CODESPACE_NAME}-4141.app.github.dev";
 			const requestHost = stripPort(hostHeader);
-			const crossHost = requestHost === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" ? "127.0.0.1" : "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev";
+			const crossHost = requestHost === "${process.env.CODESPACE_NAME}-4141.app.github.dev" ? "127.0.0.1" : "${process.env.CODESPACE_NAME}-4141.app.github.dev";
 			const protocol = request.socket.encrypted ? "https" : "http";
 			const requestUrl = new URL(
 				request.url || "/",
@@ -751,16 +751,16 @@ function wptPageTest(entryPath: string): Test {
 			test.port = servers.httpPort;
 			const token = randomUUID();
 			reportCallbacks.set(token, { pass, fail });
-			const url = new URL(basePath, "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev");
+			const url = new URL(basePath, "http://${process.env.CODESPACE_NAME}-4141.app.github.dev");
 			url.searchParams.set(
 				"runway_report",
-				`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${servers.httpPort}/__runway_report?token=${token}`
+				`http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${servers.httpPort}/__runway_report?token=${token}`
 			);
 			test.path = `${url.pathname}${url.search}`;
 		},
 		async stop() {
 			const currentPath = test.path ?? basePath;
-			const currentUrl = new URL(currentPath, "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev");
+			const currentUrl = new URL(currentPath, "http://${process.env.CODESPACE_NAME}-4141.app.github.dev");
 			const reportUrl = currentUrl.searchParams.get("runway_report");
 			if (reportUrl) {
 				const reportToken = new URL(reportUrl).searchParams.get("token");

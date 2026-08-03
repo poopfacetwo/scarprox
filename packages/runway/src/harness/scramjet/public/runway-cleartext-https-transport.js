@@ -108,8 +108,8 @@ class RunwayCleartextHttpsTransport {
 		const tlsPortLike = isHttps || isWss ? defaultTlsPort : defaultHttpPort;
 		if (snapHost && (tlsPortLike || portMatchesServer)) {
 			// Rewrite snap-mapped hosts (regardless of scheme) to the loopback
-			// harness port. This lets logical http://www.symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:port/… and
-			// https://www.symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:port/… both reach the harness without
+			// harness port. This lets logical http://www.${process.env.CODESPACE_NAME}-4141.app.github.dev:port/… and
+			// https://www.${process.env.CODESPACE_NAME}-4141.app.github.dev:port/… both reach the harness without
 			// requiring DNS for the fake hostname.
 			const wire = new URL("http://127.0.0.1/");
 			wire.protocol = isWss || isWs ? "ws:" : "http:";
@@ -129,7 +129,7 @@ class RunwayCleartextHttpsTransport {
 				? window.__runwayCleartextHttpsHosts
 				: undefined;
 		const loopback =
-			host === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" || host === "127.0.0.1" || host === "[::1]";
+			host === "${process.env.CODESPACE_NAME}-4141.app.github.dev" || host === "127.0.0.1" || host === "[::1]";
 		const explicit =
 			Array.isArray(list) && list.length > 0 && list.includes(host);
 		const implicitLoopback =

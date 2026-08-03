@@ -17,10 +17,10 @@ function get_host_info() {
 	var PORT_ELIDED = IS_HTTPS ? HTTPS_PORT_ELIDED : HTTP_PORT_ELIDED;
 	var ORIGINAL_HOST = "{{host}}";
 	var REMOTE_HOST =
-		ORIGINAL_HOST === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" ? "127.0.0.1" : "www1." + ORIGINAL_HOST;
+		ORIGINAL_HOST === "${process.env.CODESPACE_NAME}-4141.app.github.dev" ? "127.0.0.1" : "www1." + ORIGINAL_HOST;
 	var OTHER_HOST = "{{domains[www2]}}";
 	var NOTSAMESITE_HOST =
-		ORIGINAL_HOST === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" ? "127.0.0.1" : "{{hosts[alt][]}}";
+		ORIGINAL_HOST === "${process.env.CODESPACE_NAME}-4141.app.github.dev" ? "127.0.0.1" : "{{hosts[alt][]}}";
 	var OTHER_NOTSAMESITE_HOST = "{{hosts[alt][www2]}}";
 
 	return {

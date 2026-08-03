@@ -1,3 +1,5 @@
+// App.tsx
+
 import { css, type Component } from "dreamland/core";
 import FlagEditor from "./components/FlagEditor";
 import BrowserView from "./pages/BrowserView";
@@ -5,7 +7,7 @@ import RequestViewer from "./pages/RequestViewer";
 import PlaygroundView from "./pages/Playground";
 import SettingsView from "./pages/SettingsPage";
 import PerformanceView from "./pages/PerformanceView";
-import { Omnibox, browserState, closeTab, newTab } from "./pages/BrowserView";
+import { Omnibox, browserState, closeTab, newTab, openBrowserTab } from "./pages/BrowserView";
 import { requestsState } from "./pages/RequestViewer";
 
 const App: Component<
@@ -37,6 +39,9 @@ const App: Component<
 						""
 				);
 			}
+		});
+		addEventListener("scramjet:show-browser", () => {
+			this.activeTab = "browser";
 		});
 	};
 	return (
@@ -96,9 +101,43 @@ const App: Component<
 					>
 						Performance
 					</button>
-					{use(this.activeTab)
-						.map((tab) => tab === "browser")
-						.andThen(<Omnibox />)}
+					<Omnibox />
+				</div>
+				<div class="browser-tabs">
+					{use(browserState.tabs).mapEach((tab) => (
+						<button
+							type="button"
+							class={use(browserState.activeTabId).map((id) =>
+								`tab-item ${id === tab.id ? "active" : ""}`
+							)}
+							on:click={() => openBrowserTab(tab.id)}
+							title={tab.url}
+						>
+							{tab.favicon ? (
+								<img class="tab-favicon" src={tab.favicon} alt="" />
+							) : (
+								<span class="tab-favicon-placeholder" />
+							)}
+							<span class="tab-title">{tab.title}</span>
+							<span
+								class="tab-close"
+								on:click={(e: MouseEvent) => {
+									e.stopPropagation();
+									closeTab(tab.id);
+								}}
+							>
+								<span class="material-symbols-outlined">close</span>
+							</span>
+						</button>
+					))}
+					<button
+						type="button"
+						class="tab-new"
+						on:click={() => newTab()}
+						title="New tab (Ctrl+T)"
+					>
+						<span class="material-symbols-outlined">add</span>
+					</button>
 				</div>
 				<div class="top-actions">
 					<FlagEditor inline={true} />
@@ -199,6 +238,7 @@ App.style = css`
 	.tab-bar {
 		display: flex;
 		flex: 1;
+		min-width: 0;
 		align-items: stretch;
 		gap: 0;
 	}
@@ -234,6 +274,93 @@ App.style = css`
 		margin-left: auto;
 		padding: 0 0.35em;
 		min-height: 28px;
+	}
+	.browser-tabs {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		padding: 2px 4px 0;
+		overflow-x: auto;
+		margin-left: auto;
+		flex-shrink: 0;
+	}
+	.browser-tabs .tab-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35em;
+		max-width: 160px;
+		min-width: 70px;
+		padding: 0.2em 0.35em;
+		border: 1px solid transparent;
+		border-radius: 4px 4px 0 0;
+		background: transparent;
+		color: #a8a8a8;
+		cursor: pointer;
+		font-size: 0.78em;
+		line-height: 1.2;
+		white-space: nowrap;
+		overflow: hidden;
+	}
+	.browser-tabs .tab-item:hover {
+		background: #161616;
+	}
+	.browser-tabs .tab-item.active {
+		background: #1f1f1f;
+		color: #fff;
+		border-color: #2a2a2a;
+	}
+	.browser-tabs .tab-favicon {
+		width: 14px;
+		height: 14px;
+		flex-shrink: 0;
+		object-fit: contain;
+	}
+	.browser-tabs .tab-favicon-placeholder {
+		width: 14px;
+		height: 14px;
+		flex-shrink: 0;
+		border-radius: 3px;
+		background: #2a2a2a;
+	}
+	.browser-tabs .tab-title {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.browser-tabs .tab-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 14px;
+		height: 14px;
+		border-radius: 3px;
+		margin-left: auto;
+		flex-shrink: 0;
+	}
+	.browser-tabs .tab-close:hover {
+		background: #3a3a3a;
+	}
+	.browser-tabs .tab-close .material-symbols-outlined {
+		font-size: 12px !important;
+	}
+	.browser-tabs .tab-new {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 22px;
+		flex-shrink: 0;
+		border: 0;
+		border-radius: 4px;
+		background: transparent;
+		color: #8f8f8f;
+		cursor: pointer;
+	}
+	.browser-tabs .tab-new:hover {
+		background: #1f1f1f;
+		color: #d0d0d0;
+	}
+	.browser-tabs .tab-new .material-symbols-outlined {
+		font-size: 14px !important;
 	}
 	.tab-panel {
 		flex: 1;

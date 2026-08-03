@@ -297,7 +297,7 @@ export default [
 	basicTest({
 		name: "broadcastchannel-event-origin-matches-document",
 		// Pin a fake hostname so we can assert the *exact* origin that the
-		// proxy stamps into the envelope, rather than whatever symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev port
+		// proxy stamps into the envelope, rather than whatever ${process.env.CODESPACE_NAME}-4141.app.github.dev port
 		// the harness happens to allocate.
 		hostname: "broadcastchannel-test.example",
 		js: `

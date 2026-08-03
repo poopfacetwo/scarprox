@@ -46,11 +46,13 @@ export function parseQueryParams(searchParams: URLSearchParams): {
 		if (logical) {
 			params[logical] = value;
 		} else {
-			dbg.warn(
-				`extraneous query parameter ${key}=${value}. Assuming <form> element`
-			);
 			extras[key] = value;
 		}
+	}
+	if (Object_keys(extras).length > 0) {
+		dbg.log(
+			`${Object_keys(extras).length} extraneous query parameter(s) (${Object_keys(extras).join(", ")}). Assuming <form> element`
+		);
 	}
 	return { params, extras };
 }

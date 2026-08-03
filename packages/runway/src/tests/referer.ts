@@ -89,7 +89,7 @@ function requestRefererTest(props: {
 			}
 
 			sourceServer = http.createServer((req, res) => {
-				const url = new URL(req.url ?? "/", "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev");
+				const url = new URL(req.url ?? "/", "http://${process.env.CODESPACE_NAME}-4141.app.github.dev");
 
 				if (url.pathname === "/") {
 					res.writeHead(302, { Location: pagePath });
@@ -102,8 +102,8 @@ function requestRefererTest(props: {
 					url.searchParams.get("token") === "runway"
 				) {
 					const inspectUrl = props.crossOrigin
-						? `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${targetPort}/inspect`
-						: `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${sourcePort}/inspect`;
+						? `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${targetPort}/inspect`
+						: `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${sourcePort}/inspect`;
 
 					res.writeHead(200, { "Content-Type": "text/html" });
 					res.end(
@@ -196,7 +196,7 @@ function iframeRefererTest(props: {
 				res: http.ServerResponse
 			) => {
 				if (
-					new URL(req.url ?? "/", "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev").pathname !== childPathname
+					new URL(req.url ?? "/", "http://${process.env.CODESPACE_NAME}-4141.app.github.dev").pathname !== childPathname
 				) {
 					res.writeHead(404);
 					res.end("Not found");
@@ -213,7 +213,7 @@ function iframeRefererTest(props: {
 			}
 
 			sourceServer = http.createServer((req, res) => {
-				const url = new URL(req.url ?? "/", "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev");
+				const url = new URL(req.url ?? "/", "http://${process.env.CODESPACE_NAME}-4141.app.github.dev");
 
 				if (url.pathname === "/") {
 					res.writeHead(302, { Location: parentPath });
@@ -226,8 +226,8 @@ function iframeRefererTest(props: {
 					url.searchParams.get("token") === "runway-iframe"
 				) {
 					const childUrl = props.crossOrigin
-						? `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${targetPort}${childPathname}`
-						: `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${sourcePort}${childPathname}`;
+						? `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${targetPort}${childPathname}`
+						: `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${sourcePort}${childPathname}`;
 					res.writeHead(200, { "Content-Type": "text/html" });
 					res.end(html(`<iframe src="${childUrl}" id="child"></iframe>`));
 					return;
@@ -270,35 +270,35 @@ export default [
 	requestRefererTest({
 		name: "referer-fetch-same-origin-sends-full-url",
 		expectedReferer: (sourcePort) =>
-			`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${sourcePort}/source/page.html?token=runway`,
+			`http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${sourcePort}/source/page.html?token=runway`,
 	}),
 	requestRefererTest({
 		name: "referer-fetch-cross-origin-sends-origin-only",
 		crossOrigin: true,
-		expectedReferer: (sourcePort) => `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${sourcePort}/`,
+		expectedReferer: (sourcePort) => `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${sourcePort}/`,
 	}),
 	iframeRefererTest({
 		name: "referer-iframe-document-same-origin-uses-full-url",
 		mode: "document",
 		expectedReferer: (sourcePort) =>
-			`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${sourcePort}/source/parent.html?token=runway-iframe`,
+			`http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${sourcePort}/source/parent.html?token=runway-iframe`,
 	}),
 	iframeRefererTest({
 		name: "referer-iframe-document-cross-origin-uses-origin-only",
 		mode: "document",
 		crossOrigin: true,
-		expectedReferer: (sourcePort) => `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${sourcePort}/`,
+		expectedReferer: (sourcePort) => `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${sourcePort}/`,
 	}),
 	iframeRefererTest({
 		name: "referer-iframe-request-same-origin-sends-full-url",
 		mode: "request",
 		expectedReferer: (sourcePort) =>
-			`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${sourcePort}/source/parent.html?token=runway-iframe`,
+			`http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${sourcePort}/source/parent.html?token=runway-iframe`,
 	}),
 	iframeRefererTest({
 		name: "referer-iframe-request-cross-origin-sends-origin-only",
 		mode: "request",
 		crossOrigin: true,
-		expectedReferer: (sourcePort) => `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${sourcePort}/`,
+		expectedReferer: (sourcePort) => `http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${sourcePort}/`,
 	}),
 ];

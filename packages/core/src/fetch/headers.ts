@@ -447,7 +447,7 @@ function resolveFetchInitiatorUrl(
  * https://w3c.github.io/webappsec-secure-contexts/#is-url-trustworthy.
  *
  * This is a slimmed-down implementation: HTTPS / WSS, file:, and the common
- * loopback hostnames (symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev, *.symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev, 127.0.0.0/8, ::1) are treated as
+ * loopback hostnames (${process.env.CODESPACE_NAME}-4141.app.github.dev, *.${process.env.CODESPACE_NAME}-4141.app.github.dev, 127.0.0.0/8, ::1) are treated as
  * trustworthy. Everything else (including plain http:// to a real hostname) is
  * not.
  */
@@ -465,8 +465,8 @@ function isPotentiallyTrustworthy(url: URL): boolean {
 }
 
 function isLoopbackHost(hostname: string): boolean {
-	if (hostname === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" || hostname === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev.") return true;
-	if (hostname.endsWith(".symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev") || hostname.endsWith(".symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev.")) {
+	if (hostname === "${process.env.CODESPACE_NAME}-4141.app.github.dev" || hostname === "${process.env.CODESPACE_NAME}-4141.app.github.dev.") return true;
+	if (hostname.endsWith(".${process.env.CODESPACE_NAME}-4141.app.github.dev") || hostname.endsWith(".${process.env.CODESPACE_NAME}-4141.app.github.dev.")) {
 		return true;
 	}
 	if (hostname === "[::1]" || hostname === "::1") return true;
@@ -558,14 +558,14 @@ function computeSameSiteContext(
 /**
  * Compute the "registrable domain" (eTLD+1) of a hostname for same-site comparison.
  * This is a simplified implementation that handles common test cases
- * (symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev, IPs, and typical domain structures) without a full PSL lookup.
+ * (${process.env.CODESPACE_NAME}-4141.app.github.dev, IPs, and typical domain structures) without a full PSL lookup.
  */
 function registrableDomain(hostname: string): string {
 	// IPv4 / IPv6: site = exact IP
 	if (/^[\d.]+$/.test(hostname) || hostname.includes(":")) return hostname;
 
 	const labels = hostname.split(".");
-	if (labels.length <= 1) return hostname; // bare hostname like "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev"
+	if (labels.length <= 1) return hostname; // bare hostname like "${process.env.CODESPACE_NAME}-4141.app.github.dev"
 
 	// Strip a leading "www." for same-site comparison so that
 	// www.example.com and example.com are treated as the same site.

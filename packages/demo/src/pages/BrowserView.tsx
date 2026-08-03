@@ -1,3 +1,5 @@
+// BrowserView.tsx
+
 import {
     css,
     type Component,
@@ -134,6 +136,8 @@ export function ensureTabFrame(tab: BrowserTab) {
     if (tab.frame) return;
     const iframe = document.createElement("iframe");
     iframe.className = "tab-iframe";
+    iframe.style.cssText =
+        "position:absolute; inset:0; width:100%; height:100%; border:none; background:white; display:block;";
     tab.iframe = iframe;
     framesContainer?.append(iframe);
     tab.frame = controller.createFrame(iframe, { plugins: makePlugins(tab) });
@@ -152,6 +156,16 @@ export function activateTab(id: string) {
     }
 }
 
+// tell the app shell to switch to the browser view so the iframe is on screen
+export function showBrowserView() {
+    window.dispatchEvent(new CustomEvent("scramjet:show-browser"));
+}
+
+export function openBrowserTab(id: string) {
+    activateTab(id);
+    showBrowserView();
+}
+
 export function newTab(url?: string): BrowserTab {
     const tab: BrowserTab = {
         id: makeId(),
@@ -164,6 +178,7 @@ export function newTab(url?: string): BrowserTab {
     tabById.set(tab.id, tab);
     browserState.tabs = [...browserState.tabs, tab];
     activateTab(tab.id);
+    showBrowserView();
     if (controller.isReady) {
         ensureTabFrame(tab);
     } else {
@@ -193,18 +208,35 @@ export const Omnibox: Component = function (cx) {
 
     const navigate = (to?: string) => {
         let url = to ?? browserState.url;
-        if (!url.startsWith("http")) {
-            url = `https://${url}`;
+        const raw = url.trim();
+        const hasScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(raw);
+        const hostlike =
+            raw.includes(".") || raw.includes(":") || raw.startsWith("localhost");
+        if (hasScheme) {
+            url = raw;
+        } else if (!/\s/.test(raw) && hostlike) {
+            url = `https://${raw}`;
+        } else {
+            url = `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
         }
         browserState.url = url;
         demoSettingsStore.homeUrl = url;
         const tab = tabById.get(browserState.activeTabId ?? "");
         if (tab) {
             patchTab(tab.id, { url });
-            tab.frame?.go(url);
+            // FIX: Wait for the controller to be ready if it isn't yet
+            if (tab.frame) {
+                tab.frame.go(url);
+            } else {
+                void controller.wait().then(() => {
+                    ensureTabFrame(tab);
+                    tab.frame?.go(url);
+                });
+            }
         } else {
             newTab(url);
         }
+        showBrowserView();
     };
 
     const matches = use(
@@ -462,42 +494,6 @@ const BrowserView: Component<
                 (active) => `tab-panel browser-view ${active ? "active" : ""}`
             )}
         >
-            <div class="tab-strip">
-                {use(browserState.tabs).mapEach((tab) => (
-                    <button
-                        type="button"
-                        class={use(browserState.activeTabId).map((id) =>
-                            `tab-item ${id === tab.id ? "active" : ""}`
-                        )}
-                        on:click={() => activateTab(tab.id)}
-                        title={tab.url}
-                    >
-                        {tab.favicon ? (
-                            <img class="tab-favicon" src={tab.favicon} alt="" />
-                        ) : (
-                            <span class="tab-favicon-placeholder" />
-                        )}
-                        <span class="tab-title">{tab.title}</span>
-                        <span
-                            class="tab-close"
-                            on:click={(e: MouseEvent) => {
-                                e.stopPropagation();
-                                closeTab(tab.id);
-                            }}
-                        >
-                            <span class="material-symbols-outlined">close</span>
-                        </span>
-                    </button>
-                ))}
-                <button
-                    type="button"
-                    class="tab-new"
-                    on:click={() => newTab()}
-                    title="New tab (Ctrl+T)"
-                >
-                    <span class="material-symbols-outlined">add</span>
-                </button>
-            </div>
             <div this={use(this.framesContainer)} class="frames-container"></div>
         </div>
     );
@@ -515,98 +511,6 @@ BrowserView.style = css`
     }
     :scope.active {
         display: flex;
-    }
-
-    .tab-strip {
-        display: flex;
-        align-items: center;
-        gap: 2px;
-        padding: 2px 4px 0;
-        background: #0a0a0a;
-        border-bottom: 1px solid #2a2a2a;
-        overflow-x: auto;
-        flex-shrink: 0;
-        position: relative;
-        z-index: 1;
-    }
-    .tab-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35em;
-        max-width: 200px;
-        min-width: 90px;
-        padding: 0.2em 0.35em;
-        border: 1px solid transparent;
-        border-bottom: 0;
-        border-radius: 4px 4px 0 0;
-        background: transparent;
-        color: #a8a8a8;
-        cursor: pointer;
-        font-size: 0.78em;
-        line-height: 1.2;
-        white-space: nowrap;
-        overflow: hidden;
-    }
-    .tab-item:hover {
-        background: #161616;
-    }
-    .tab-item.active {
-        background: #1f1f1f;
-        color: #fff;
-        border-color: #2a2a2a;
-    }
-    .tab-favicon {
-        width: 14px;
-        height: 14px;
-        flex-shrink: 0;
-        object-fit: contain;
-    }
-    .tab-favicon-placeholder {
-        width: 14px;
-        height: 14px;
-        flex-shrink: 0;
-        border-radius: 3px;
-        background: #2a2a2a;
-    }
-    .tab-title {
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .tab-close {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 14px;
-        height: 14px;
-        border-radius: 3px;
-        margin-left: auto;
-        flex-shrink: 0;
-    }
-    .tab-close:hover {
-        background: #3a3a3a;
-    }
-    .tab-close .material-symbols-outlined {
-        font-size: 12px !important;
-    }
-    .tab-new {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 22px;
-        height: 22px;
-        flex-shrink: 0;
-        border: 0;
-        border-radius: 4px;
-        background: transparent;
-        color: #8f8f8f;
-        cursor: pointer;
-    }
-    .tab-new:hover {
-        background: #1f1f1f;
-        color: #d0d0d0;
-    }
-    .tab-new .material-symbols-outlined {
-        font-size: 14px !important;
     }
 
     .frames-container {

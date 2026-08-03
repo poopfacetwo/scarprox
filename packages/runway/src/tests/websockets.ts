@@ -19,7 +19,7 @@ export default [
 		name: "websockets-sanity",
 		autoPass: false,
 		js: `
-			const socket = new WebSocket("ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port);
+			const socket = new WebSocket("ws://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port);
 			socket.addEventListener("open", () => {
 				socket.send("Hello, server!");
 			});
@@ -42,7 +42,7 @@ export default [
 		name: "websockets-binary",
 		autoPass: false,
 		js: `
-			const socket = new WebSocket("ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port);
+			const socket = new WebSocket("ws://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port);
 			socket.binaryType = "arraybuffer";
 			socket.addEventListener("open", () => {
 				const buffer = new ArrayBuffer(8);
@@ -71,7 +71,7 @@ export default [
 		name: "websockets-blob",
 		autoPass: false,
 		js: `
-			const socket = new WebSocket("ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port);
+			const socket = new WebSocket("ws://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port);
 			socket.binaryType = "blob";
 			socket.addEventListener("open", () => {
 				const blob = new Blob(["Hello, binary blob!"], { type: "text/plain" });
@@ -97,9 +97,9 @@ export default [
 		name: "websockets-origin-header",
 		autoPass: false,
 		js: `
-			const socket = new WebSocket("ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port);
+			const socket = new WebSocket("ws://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port);
 			socket.addEventListener("message", (event) => {
-				assert(event.data === "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port, "Origin header should match");
+				assert(event.data === "http://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port, "Origin header should match");
 				pass("WebSocket Host header check successful");
 			});
 			socket.addEventListener("error", (event) => {
@@ -136,7 +136,7 @@ export default [
 		js: `
 			assert(typeof WebSocketStream === "function", "WebSocketStream should exist");
 
-			const stream = new WebSocketStream("ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port);
+			const stream = new WebSocketStream("ws://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port);
 			const { readable, writable } = await stream.opened;
 
 			const writer = writable.getWriter();
@@ -166,7 +166,7 @@ export default [
 		js: `
 			assert(typeof WebSocketStream === "function", "WebSocketStream should exist");
 
-			const stream = new WebSocketStream("ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port);
+			const stream = new WebSocketStream("ws://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port);
 			const { readable, writable } = await stream.opened;
 
 			const payload = new ArrayBuffer([0, 1, 2, 3, 4, 5, 6, 7]);
@@ -197,7 +197,7 @@ export default [
 		js: `
 			assert(typeof WebSocketStream === "function", "WebSocketStream should exist");
 
-			const stream = new WebSocketStream("ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port);
+			const stream = new WebSocketStream("ws://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port);
 			const { readable } = await stream.opened;
 
 			const reader = readable.getReader();
@@ -205,7 +205,7 @@ export default [
 			reader.releaseLock();
 
 			assert(!result.done, "Readable stream should produce an origin value");
-			assert(result.value === "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:" + location.port, "Origin header should match");
+			assert(result.value === "http://${process.env.CODESPACE_NAME}-4141.app.github.dev:" + location.port, "Origin header should match");
 
 			stream.close({ closeCode: 1000, reason: "done" });
 			await stream.closed;

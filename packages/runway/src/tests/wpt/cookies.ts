@@ -593,12 +593,12 @@ async function ensureServer() {
 				},
 				async (request, response) => {
 					try {
-						const hostHeader = request.headers.host || "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev";
+						const hostHeader = request.headers.host || "${process.env.CODESPACE_NAME}-4141.app.github.dev";
 						const requestHost = stripPort(hostHeader);
 						const sameSiteHost =
-							requestHost === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" ? "www.symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" : "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev";
+							requestHost === "${process.env.CODESPACE_NAME}-4141.app.github.dev" ? "www.${process.env.CODESPACE_NAME}-4141.app.github.dev" : "${process.env.CODESPACE_NAME}-4141.app.github.dev";
 						const crossHost =
-							requestHost === "127.0.0.1" ? "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" : "127.0.0.1";
+							requestHost === "127.0.0.1" ? "${process.env.CODESPACE_NAME}-4141.app.github.dev" : "127.0.0.1";
 						const requestUrl = new URL(
 							request.url || "/",
 							`http://${hostHeader}`
@@ -1045,15 +1045,15 @@ function cookiePageTest(entryPath: string): Test {
 			test.port = serverInfo.port;
 			const token = randomUUID();
 			reportCallbacks.set(token, { pass, fail });
-			const url = new URL(basePath, "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev");
+			const url = new URL(basePath, "http://${process.env.CODESPACE_NAME}-4141.app.github.dev");
 			url.searchParams.set(
 				"runway_report",
-				`http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${test.port}/__runway_report?token=${token}`
+				`http://${process.env.CODESPACE_NAME}-4141.app.github.dev:${test.port}/__runway_report?token=${token}`
 			);
 			test.path = `${url.pathname}${url.search}`;
 		},
 		async stop() {
-			const currentUrl = new URL(test.path ?? basePath, "http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev");
+			const currentUrl = new URL(test.path ?? basePath, "http://${process.env.CODESPACE_NAME}-4141.app.github.dev");
 			const reportUrl = currentUrl.searchParams.get("runway_report");
 			if (reportUrl) {
 				const reportToken = new URL(reportUrl).searchParams.get("token");
