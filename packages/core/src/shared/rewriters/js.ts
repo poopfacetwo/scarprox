@@ -103,7 +103,7 @@ export function rewriteJsInner(
 	return rewriteJsWasm(js, url, context, meta, isModule);
 }
 
-export function rewriteJs(
+export function rewriteJsSafe(
 	js: string | Uint8Array,
 	url: string | null,
 	context: ScramjetContext,
@@ -155,4 +155,14 @@ export function rewriteJs(
 			throw err;
 		}
 	}
+}
+
+export function rewriteJs(...args) {
+  try {
+    return rewriteJsSafe(...args);
+  } catch (e) {
+    console.error("JS Rewriter failed, returning unrewritten code:", e);
+    // return the input code unrewritten so the page doesn't hard-crash
+    return args[0]; 
+  }
 }

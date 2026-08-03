@@ -127,7 +127,7 @@ function makePlugins(tab: BrowserTab) {
         updateTabChrome(tab);
     });
     const catchEscapedLinks = new CatchEscapedLinksPlugin(
-        (url) => new URL(`/?goto=${encodeURIComponent(url.href)}`, location.origin)
+        (url) => new URL(`/?goto=${encodeURIComponent(url.href)}`, location.origin).href // FIX: Added .href
     );
     return [cachePlugin, urlWatcher, catchEscapedLinks];
 }
@@ -482,8 +482,17 @@ const BrowserView: Component<
         }
 
         let goto = new URL(location.href).searchParams.get("goto");
-        if (goto && first) {
-            first.frame?.go(goto);
+        if (goto) {
+            // FIX: Use the currently active tab instead of just the first tab
+            const activeId = browserState.activeTabId;
+            const targetTab = activeId ? tabById.get(activeId) : first;
+            
+            if (targetTab) {
+                ensureTabFrame(targetTab);
+                targetTab.frame?.go(goto);
+            } else {
+                newTab(goto);
+            }
             history.replaceState(null, "", location.href.split("?")[0]);
         }
     };
