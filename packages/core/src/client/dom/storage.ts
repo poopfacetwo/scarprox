@@ -99,9 +99,17 @@ export default function (client: ScramjetClient, self: Self) {
 	const localStorageProxy = new Proxy(self.localStorage, handler);
 	const sessionStorageProxy = new Proxy(self.sessionStorage, handler);
 
-	delete self.localStorage;
-	delete self.sessionStorage;
+	try {
+		delete self.localStorage;
+		self.localStorage = localStorageProxy;
+	} catch {
+		// localStorage isn't deletable in this browser config, can't replace it
+	}
 
-	self.localStorage = localStorageProxy;
-	self.sessionStorage = sessionStorageProxy;
+	try {
+		delete self.sessionStorage;
+		self.sessionStorage = sessionStorageProxy;
+	} catch {
+		// sessionStorage isn't deletable in this browser config, can't replace it
+	}
 }

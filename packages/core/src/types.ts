@@ -40,6 +40,13 @@ export type ScramjetFlags = {
 	 * (getTimezoneOffset / Intl timeZone) and screen dimensions.
 	 */
 	spoofFingerprint: boolean;
+	/**
+	 * Make the page's input events look human: micro-jitter on real
+	 * mousemove coordinates and a short synthesized "drift" before clicks
+	 * that arrive without any preceding movement. Defeats detectors that
+	 * flag click-without-move / perfectly-straight pointer paths.
+	 */
+	spoofBehavior: boolean;
 };
 
 /**
@@ -73,6 +80,13 @@ export interface ScramjetConfig {
 	maskedfiles: string[];
 	/** Security posture; selects default values for the security-related flags. */
 	securityLevel: SecurityLevel;
+	/**
+	 * Name of the active Browser Profile (see BROWSER_PROFILES in fetch). When
+	 * set, Client Hints (Sec-CH-UA*), spoofed timezone/screen/WebGL/language
+	 * and the outbound User-Agent all derive from one consistent identity
+	 * instead of the per-session random defaults.
+	 */
+	browserProfile?: string;
 }
 
 /**

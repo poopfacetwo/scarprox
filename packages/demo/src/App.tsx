@@ -7,8 +7,9 @@ import RequestViewer from "./pages/RequestViewer";
 import PlaygroundView from "./pages/Playground";
 import SettingsView from "./pages/SettingsPage";
 import PerformanceView from "./pages/PerformanceView";
-import { Omnibox, browserState, closeTab, newTab, openBrowserTab } from "./pages/BrowserView";
+import { Omnibox, bookmarkHostname, bookmarkIconPointer, browserState, closeTab, focusOmnibox, loadBookmarkIcon, navigateTab, newTab, openBrowserTab, toggleBookmark } from "./pages/BrowserView";
 import { requestsState } from "./pages/RequestViewer";
+import { demoSettingsStore } from "./store";
 
 const App: Component<
 	{},
@@ -25,12 +26,11 @@ const App: Component<
 			const key = e.key.toLowerCase();
 			if (key === "l") {
 				e.preventDefault();
-				const el = document.getElementById("search") as HTMLInputElement | null;
-				el?.focus();
-				el?.select();
+				focusOmnibox();
 			} else if (key === "t") {
 				e.preventDefault();
 				newTab();
+				focusOmnibox();
 			} else if (key === "w") {
 				e.preventDefault();
 				closeTab(
@@ -38,11 +38,19 @@ const App: Component<
 						browserState.tabs[0]?.id ??
 						""
 				);
+			} else if (key === "d") {
+				e.preventDefault();
+				try {
+					toggleBookmark(browserState.url);
+				} catch {}
 			}
 		});
 		addEventListener("scramjet:show-browser", () => {
 			this.activeTab = "browser";
 		});
+		for (const bookmark of demoSettingsStore.bookmarks) {
+			loadBookmarkIcon(bookmark.url);
+		}
 	};
 	return (
 		<div>
@@ -133,7 +141,10 @@ const App: Component<
 					<button
 						type="button"
 						class="tab-new"
-						on:click={() => newTab()}
+						on:click={() => {
+							newTab();
+							focusOmnibox();
+						}}
 						title="New tab (Ctrl+T)"
 					>
 						<span class="material-symbols-outlined">add</span>
@@ -142,6 +153,37 @@ const App: Component<
 				<div class="top-actions">
 					<FlagEditor inline={true} />
 				</div>
+			</div>
+			<div class="bookmarks-bar">
+				<span class="bookmarks-label">Bookmarks</span>
+				{use(demoSettingsStore.bookmarks).mapEach((bookmark) => (
+					<div
+						class="bookmark-item"
+						title={bookmark.url}
+						on:click={() => navigateTab(bookmark.url)}
+					>
+					{bookmarkIconPointer(bookmark.url).map((icon) =>
+						icon ? (
+							<img class="bookmark-icon" src={icon} alt="" />
+						) : (
+							<span class="bookmark-icon-placeholder" />
+						)
+					)}
+						<span class="bookmark-name">
+							{bookmarkHostname(bookmark.url)}
+						</span>
+						<span
+							class="bookmark-remove"
+							on:click={(e: MouseEvent) => {
+								e.stopPropagation();
+								toggleBookmark(bookmark.url);
+							}}
+							title="Remove bookmark"
+						>
+							<span class="material-symbols-outlined">close</span>
+						</span>
+					</div>
+				))}
 			</div>
 			<div
 				class={use(this.activeTab).map(
@@ -277,67 +319,97 @@ App.style = css`
 	}
 	.browser-tabs {
 		display: flex;
-		align-items: center;
-		gap: 2px;
-		padding: 2px 4px 0;
+		align-items: flex-end;
+		gap: 0;
+		padding: 0 4px;
 		overflow-x: auto;
-		margin-left: auto;
-		flex-shrink: 0;
+		overflow-y: hidden;
+		flex: 1;
+		min-width: 0;
+		background: #0f0f0f;
+		scrollbar-width: none;
+	}
+	.browser-tabs::-webkit-scrollbar {
+		display: none;
 	}
 	.browser-tabs .tab-item {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35em;
-		max-width: 160px;
-		min-width: 70px;
-		padding: 0.2em 0.35em;
-		border: 1px solid transparent;
-		border-radius: 4px 4px 0 0;
-		background: transparent;
-		color: #a8a8a8;
+		gap: 0.45em;
+		flex: 0 1 200px;
+		min-width: 40px;
+		max-width: 200px;
+		height: 30px;
+		padding: 0 0.55em;
+		border: 0;
+		border-radius: 8px 8px 0 0;
+		background: #1a1a1a;
+		color: #b8b8b8;
 		cursor: pointer;
-		font-size: 0.78em;
+		font-size: 0.76em;
 		line-height: 1.2;
 		white-space: nowrap;
 		overflow: hidden;
+		transition: background 0.12s ease, color 0.12s ease;
+	}
+	.browser-tabs .tab-item::after {
+		content: "";
+		position: absolute;
+		top: 0;
+		left: 12px;
+		right: 12px;
+		height: 1px;
+		background: rgba(255, 255, 255, 0.06);
 	}
 	.browser-tabs .tab-item:hover {
-		background: #161616;
+		background: #232323;
+		color: #ddd;
 	}
 	.browser-tabs .tab-item.active {
-		background: #1f1f1f;
+		background: #2b2b2b;
 		color: #fff;
-		border-color: #2a2a2a;
+	}
+	.browser-tabs .tab-item.active::after {
+		background: #f1855b;
 	}
 	.browser-tabs .tab-favicon {
-		width: 14px;
-		height: 14px;
+		width: 16px;
+		height: 16px;
 		flex-shrink: 0;
 		object-fit: contain;
 	}
 	.browser-tabs .tab-favicon-placeholder {
-		width: 14px;
-		height: 14px;
+		width: 16px;
+		height: 16px;
 		flex-shrink: 0;
-		border-radius: 3px;
-		background: #2a2a2a;
+		border-radius: 4px;
+		background: #333;
 	}
 	.browser-tabs .tab-title {
 		overflow: hidden;
 		text-overflow: ellipsis;
+		flex: 1;
+		min-width: 0;
+		text-align: left;
 	}
 	.browser-tabs .tab-close {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 14px;
-		height: 14px;
-		border-radius: 3px;
-		margin-left: auto;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
 		flex-shrink: 0;
+		opacity: 0;
+		transition: opacity 0.1s ease, background 0.1s ease;
+	}
+	.browser-tabs .tab-item:hover .tab-close,
+	.browser-tabs .tab-item.active .tab-close {
+		opacity: 1;
 	}
 	.browser-tabs .tab-close:hover {
-		background: #3a3a3a;
+		background: #4a4a4a;
 	}
 	.browser-tabs .tab-close .material-symbols-outlined {
 		font-size: 12px !important;
@@ -346,21 +418,98 @@ App.style = css`
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 22px;
-		height: 22px;
+		width: 26px;
+		height: 26px;
+		margin-top: 2px;
 		flex-shrink: 0;
 		border: 0;
-		border-radius: 4px;
+		border-radius: 6px;
 		background: transparent;
 		color: #8f8f8f;
 		cursor: pointer;
 	}
 	.browser-tabs .tab-new:hover {
-		background: #1f1f1f;
+		background: #232323;
 		color: #d0d0d0;
 	}
 	.browser-tabs .tab-new .material-symbols-outlined {
 		font-size: 14px !important;
+	}
+
+	.bookmarks-bar {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		padding: 2px 6px;
+		overflow-x: auto;
+		background: #0f0f0f;
+		border-bottom: 1px solid #2a2a2a;
+		scrollbar-width: none;
+	}
+	.bookmarks-bar::-webkit-scrollbar {
+		display: none;
+	}
+	.bookmarks-label {
+		flex-shrink: 0;
+		color: #6f7680;
+		font-size: 0.68em;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		margin-right: 6px;
+	}
+	.bookmark-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4em;
+		max-width: 150px;
+		padding: 0.15em 0.4em;
+		border-radius: 5px;
+		color: #b8b8b8;
+		cursor: pointer;
+		font-size: 0.74em;
+		white-space: nowrap;
+		overflow: hidden;
+		transition: background 0.1s ease;
+	}
+	.bookmark-item:hover {
+		background: #232323;
+		color: #fff;
+	}
+	.bookmark-icon {
+		width: 14px;
+		height: 14px;
+		flex-shrink: 0;
+		object-fit: contain;
+	}
+	.bookmark-icon-placeholder {
+		width: 14px;
+		height: 14px;
+		flex-shrink: 0;
+		border-radius: 3px;
+		background: #2a2a2a;
+	}
+	.bookmark-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.bookmark-remove {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		flex-shrink: 0;
+		opacity: 0;
+	}
+	.bookmark-item:hover .bookmark-remove {
+		opacity: 1;
+	}
+	.bookmark-remove:hover {
+		background: #4a4a4a;
+	}
+	.bookmark-remove .material-symbols-outlined {
+		font-size: 11px !important;
 	}
 	.tab-panel {
 		flex: 1;

@@ -20,6 +20,7 @@ import {
 	wispTokenMatches,
 } from "./common";
 import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./proxy-pool";
+import { metrics, handleMetricsRequest } from "./metrics.ts";
 
 const bootstrapRoot = import.meta.dirname;
 
@@ -48,7 +49,13 @@ function routeRequest(
 ): boolean {
 	if (!req.url) return false;
 
+	if (req.url === "/metrics") {
+		metrics.requests.other++;
+		return handleMetricsRequest(req, res);
+	}
+
 	if (req.url === config.swPath) {
+		metrics.requests.sw++;
 		res.writeHead(200, { "Content-Type": "application/javascript" });
 		res.end(`importScripts("${config.scramjetControllerSwPath}");
 addEventListener("fetch", (e) => {
@@ -60,6 +67,7 @@ addEventListener("fetch", (e) => {
 
 		return true;
 	} else if (req.url === config.bootstrapInitPath) {
+		metrics.requests.init++;
 		res.writeHead(200, { "Content-Type": "application/javascript" });
 		res.end(`async function initBootstrap() {
 	const { init } = await import("data:text/javascript;base64,${Buffer.from(clientdata).toString("base64")}");
@@ -89,6 +97,7 @@ addEventListener("fetch", (e) => {
 			config.downloadedFilesDir + "libcurl-transport/package/dist/index.js",
 	};
 	if (req.url in pathsToFiles) {
+		metrics.requests.file++;
 		const filePath = pathsToFiles[req.url as keyof typeof pathsToFiles];
 		const contentType = req.url.endsWith(".wasm")
 			? "application/wasm"
@@ -114,6 +123,12 @@ function routeUpgrade(
 		socket.destroy();
 		return true;
 	}
+
+	metrics.wispConnectionsTotal++;
+	metrics.wispConnectionsActive++;
+	socket.once("close", () => {
+		metrics.wispConnectionsActive--;
+	});
 
 	const connOptions: Record<string, unknown> = {};
 	if (proxyFactory) {

@@ -194,3 +194,4 @@ export type FetchHooks = {
 };
 
 export type BodyType = string | ArrayBuffer | Blob | ReadableStream<any>;
+export * from "./clienthints";

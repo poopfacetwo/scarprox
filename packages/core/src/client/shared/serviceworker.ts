@@ -7,14 +7,19 @@
 // easily fingerprinted and crashes sites that use it without feature
 // detection. Instead we install a container-shaped stub: feature detection
 // passes, listeners can be attached harmlessly, and every registration
-// attempt is rejected.
+// attempt resolves with a fake, inert registration (it has no active worker,
+// so nothing the page registers can ever control the page).
+//
+// `register()` deliberately RESOLVES instead of rejecting: sites that forget
+// the `.catch()` would otherwise throw an uncaught "SecurityError" promise
+// rejection on every page load (visible in the console and to any error
+// listener the site installs), which is itself a bot-detection signal.
 
 import { iswindow } from "@client/entry";
 import { ScramjetClient } from "@client/index";
 import {
 	Object_defineProperty,
 	Promise_race,
-	Promise_reject,
 	Promise_resolve,
 } from "@/shared/snapshot";
 
@@ -22,21 +27,28 @@ export default function (client: ScramjetClient, self: any) {
 	if (!iswindow) return;
 
 	const noop = () => {};
-	const rejection = Promise_reject(
-		new DOMException(
-			"Service worker registration is blocked by the proxy origin",
-			"SecurityError"
-		)
-	);
+
 	// never settles: `await navigator.serviceWorker.ready` would reject (noisy)
 	// or resolve (falsely implying control), so it hangs instead — sites that
 	// await it simply skip their "controlled" code path
 	const ready = Promise_race([{ then() {} }]);
 
+	const fakeRegistration = {
+		active: null,
+		installing: null,
+		waiting: null,
+		scope: String(self.location.origin),
+		update: () => Promise_resolve(fakeRegistration),
+		unregister: () => Promise_resolve(true),
+		addEventListener: noop,
+		removeEventListener: noop,
+		dispatchEvent: noop,
+	};
+
 	const stub = {
 		controller: null,
 		ready,
-		register: () => rejection,
+		register: () => Promise_resolve(fakeRegistration),
 		getRegistration: () => Promise_resolve(null),
 		getRegistrations: () => Promise_resolve([]),
 		startMessages: noop,

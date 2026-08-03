@@ -2,11 +2,12 @@ import LoadInterstitial from "./components/LoadInterstitial";
 import App from "./App";
 import LibcurlClient from "@mercuryworkshop/libcurl-transport";
 import EpoxyClient from "@mercuryworkshop/epoxy-transport";
-import { defaultConfigDev, Tap } from "@mercuryworkshop/scramjet";
+import { defaultConfig, Tap } from "@mercuryworkshop/scramjet";
 import { Controller } from "@mercuryworkshop/scramjet-controller";
 import { HttpCachePlugin } from "@mercuryworkshop/scramjet-utils";
-import { demoSettingsStore } from "./store";
+import { demoSettingsStore, aiSettingsStore, browserProfileStore } from "./store";
 import { createState } from "dreamland/core";
+import { installAIMessageListener, setupAI } from "./ai";
 
 let app = document.getElementById("app")!;
 
@@ -240,7 +241,7 @@ async function init() {
 		controller = new Controller({
 			serviceworker: readySw,
 			transport: await getTransportAuto(),
-			scramjetConfig: defaultConfigDev,
+			scramjetConfig: defaultConfig,
 			securityLevel: "balanced",
 		});
 		await controller.wait();
@@ -261,6 +262,17 @@ async function init() {
 
 async function mount() {
 	try {
+		setupAI({
+			getSettings: () => aiSettingsStore,
+			onHealResult: ({ url, ok }) => {
+				console.log(
+					ok
+						? `[ai] healed script on ${url}`
+						: `[ai] no fix produced for ${url}`
+				);
+			},
+		});
+		installAIMessageListener();
 		const root = <App />;
 		app.replaceWith(root);
 	} catch (e) {

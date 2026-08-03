@@ -18,6 +18,7 @@ import { ScramjetHeaders } from "@/shared";
 import { isDocument, isRedirect, normalizeContentType } from "./util";
 import { rewriteBody } from "./body";
 import { Tap } from "@/Tap";
+import { applyClientHints, trackAcceptCh } from "./clienthints";
 import {
 	computeFetchSite,
 	rewriteRequestHeaders,
@@ -88,6 +89,10 @@ export async function doHandleFetch(
 		parsed,
 		response.rawHeaders
 	);
+
+	// dynamic Client Hints: remember what this origin asked for so we can
+	// answer on the next request
+	trackAcceptCh(handler, parsed.url, response.rawHeaders);
 
 	if (isRedirect(response)) {
 		const location = new _URL(responseHeaders.get("location"));

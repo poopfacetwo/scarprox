@@ -1,11 +1,11 @@
 import { createStore, css, type Component } from "dreamland/core";
 import type { ScramjetFlags } from "@mercuryworkshop/scramjet";
-import { defaultConfigDev } from "@mercuryworkshop/scramjet";
+import { defaultConfig } from "@mercuryworkshop/scramjet";
 import { cachePlugin, controller } from "..";
 
 export const flagStore = createStore<ScramjetFlags>(
 	{
-		...defaultConfigDev.flags,
+		...defaultConfig.flags,
 	},
 	{
 		ident: "scramjet-flags",
@@ -41,6 +41,8 @@ const flagDescriptions: Record<keyof ScramjetFlags, string> = {
 	spoofHardware: "Spoof hardware concurrency and device memory",
 	spoofFingerprint:
 		"Randomize canvas, WebGL, audio, timezone, and screen fingerprint per session",
+	spoofBehavior:
+		"Jitter real mouse paths and synthesize movement before clicks that arrive without it, so input-event analysis can't tell the visitor is automated",
 };
 
 const FlagEditor: Component<
@@ -63,7 +65,7 @@ const FlagEditor: Component<
 
 	const resetToDefaults = () => {
 		Object.assign(flagStore, {
-			...defaultConfigDev.flags,
+			...defaultConfig.flags,
 		});
 		Object.assign(controller.scramjetConfig.flags, flagStore);
 	};

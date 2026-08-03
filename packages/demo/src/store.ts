@@ -22,9 +22,70 @@ export const demoSettingsStore = createStore(
 		homeUrl: DEFAULT_HOME_URL,
 		maxRequests: DEFAULT_MAX_REQUESTS,
 		history: [] as string[],
+		bookmarks: [] as { url: string; title: string }[],
 	},
 	{
 		ident: "scramjet-demo-settings",
+		backing: "localstorage",
+		autosave: "auto",
+	}
+);
+
+/**
+ * AI (LLM) settings for the optional "AI heal" feature. The master switch is
+ * OFF by default — nothing is ever sent to an LLM until the user enables it.
+ */
+export type AiSettings = {
+	/** Master switch. Default: OFF. */
+	enabled: boolean;
+	/** "groq" | "openrouter". */
+	provider: "groq" | "openrouter";
+	/** Model name; empty string means provider default. */
+	model: string;
+	/** Optional key override; empty string falls back to .env keys. */
+	apiKey: string;
+	/** Heal broken scripts by asking the LLM. Only used when enabled. */
+	healErrors: boolean;
+	/** Send the failing site's JS to the LLM (privacy). Only used when enabled. */
+	sendSiteCode: boolean;
+	/** Extra Groq keys beyond the first (fallback rotation). */
+	extraKeys: string[];
+};
+
+export const aiSettingsStore = createStore<AiSettings>(
+	{
+		enabled: false,
+		provider: "groq",
+		model: "",
+		apiKey: "",
+		healErrors: true,
+		sendSiteCode: true,
+		extraKeys: [],
+	},
+	{
+		ident: "scramjet-demo-ai-settings",
+		backing: "localstorage",
+		autosave: "auto",
+	}
+);
+
+export function allGroqKeys(): string[] {
+	const keys = [aiSettingsStore.apiKey, ...aiSettingsStore.extraKeys].filter(
+		(k) => k.trim().length > 0
+	);
+	return keys;
+}
+
+/**
+ * Active Browser Profile. Empty string = no profile (per-session randomized
+ * fingerprints, default behavior). Otherwise the name must match one of the
+ * BROWSER_PROFILES exported by the core, which pins Client Hints, timezone,
+ * screen, WebGL strings and language to one consistent identity.
+ */
+export const browserProfileStore = createStore<{ name: string }>(
+	{ name: "" },
+	{
+		ident: "scramjet-demo-browser-profile",
 		backing: "localstorage",
 		autosave: "auto",
 	}

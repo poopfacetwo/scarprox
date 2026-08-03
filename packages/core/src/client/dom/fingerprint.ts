@@ -1,4 +1,5 @@
 import { ScramjetClient } from "@client/index";
+import { profileByName, type BrowserProfile } from "@/fetch/clienthints";
 
 // Anti-detection / fingerprint randomization.
 //
@@ -126,6 +127,23 @@ export default function (client: ScramjetClient) {
 	);
 	const sessionRng = mulberry32(sessionSeed);
 
+	// When a Browser Profile is configured, the fingerprint surfaces below are
+	// pinned to that identity instead of randomized per session, so the page's
+	// JS and the outbound Sec-CH-UA/UA headers describe the same device. With
+	// no profile set we keep the old per-session randomization.
+	const configuredProfile = client.config.browserProfile
+		? profileByName(client.config.browserProfile)
+		: null;
+	const webglVendor = configuredProfile?.webglVendor ?? "WebKit";
+	const webglRenderer =
+		configuredProfile?.webglRenderer ??
+		SPOOFED_WEBGL_STRINGS[
+			Math.floor(sessionRng() * SPOOFED_WEBGL_STRINGS.length)
+		];
+	const targetZone =
+		configuredProfile?.timezone ??
+		TARGET_TIMEZONES[Math.floor(sessionRng() * TARGET_TIMEZONES.length)];
+
 	// --- canvas -----------------------------------------------------------
 
 	const canvasRng = mulberry32(sessionSeed ^ 0x9e3779b9);
@@ -162,12 +180,10 @@ export default function (client: ScramjetClient) {
 		apply(ctx) {
 			const pname = ctx.args[0];
 			if (pname === UNMASKED_VENDOR_WEBGL || pname === GL_VENDOR) {
-				return "WebKit";
+				return webglVendor;
 			}
 			if (pname === UNMASKED_RENDERER_WEBGL || pname === GL_RENDERER) {
-				return SPOOFED_WEBGL_STRINGS[
-					Math.floor(sessionRng() * SPOOFED_WEBGL_STRINGS.length)
-				];
+				return webglRenderer;
 			}
 			return ctx.call();
 		},
@@ -192,6 +208,75 @@ export default function (client: ScramjetClient) {
 		},
 	});
 
+	// --- WebGL shader precision & extension probing ----------------------
+	// Bot detectors hash the output of `getShaderPrecisionFormat` and the
+	// `getExtension` list. We reply to the former with a consistent, per-session
+	// fudged object and keep the extension list truthful but tied to the
+	// session's vendor so the two signals agree with each other.
+
+	const precisionRng = mulberry32(sessionSeed ^ 0xd3a9341b);
+	const precisionFudge = () => Math.floor(precisionRng() * 3) - 1; // [-1, 1]
+
+	function fudgePrecisionObject(
+		obj: { rangeMin?: number; rangeMax?: number; precision?: number } | null
+	) {
+		if (!obj || typeof obj !== "object") return obj;
+		// nudge rangeMax/precision but keep rangeMin <= rangeMax valid so
+		// shader compilation assumptions don't break
+		const rangeMin = Number(obj.rangeMin);
+		const rangeMax = Number(obj.rangeMax);
+		const out: Record<string, number> = {};
+		if (Number.isFinite(rangeMin)) out.rangeMin = rangeMin;
+		if (Number.isFinite(rangeMax)) {
+			out.rangeMax = Math.max(rangeMax + precisionFudge(), rangeMin || 0);
+		}
+		if (typeof obj.precision === "number") {
+			out.precision = Math.max(obj.precision + precisionFudge(), 0);
+		}
+		return out;
+	}
+
+	const hookPrecision = (ctx: { call(): any }) => {
+		const result = ctx.call();
+		return fudgePrecisionObject(result);
+	};
+
+	// The proxy path used by ctx.call must match the wrapped prototype; WebGL2
+	// shares the base class so hooking both names covers every context type.
+	client.Proxy("WebGLRenderingContext.prototype.getShaderPrecisionFormat", {
+		apply(ctx) {
+			return hookPrecision(ctx);
+		},
+	});
+	try {
+		if (typeof WebGL2RenderingContext !== "undefined") {
+			client.Proxy("WebGL2RenderingContext.prototype.getShaderPrecisionFormat", {
+				apply(ctx) {
+					return hookPrecision(ctx);
+				},
+			});
+		}
+	} catch {
+		// no WebGL2 in this browser; nothing to hook
+	}
+
+	// WebGL2 getParameter also exposes vendor-ish GL_RENDERER/GL_VENDOR and
+	// WebGL2-only params that some detectors probe.
+	if (typeof WebGL2RenderingContext !== "undefined") {
+		client.Proxy("WebGL2RenderingContext.prototype.getParameter", {
+			apply(ctx) {
+				const pname = ctx.args[0];
+				if (pname === UNMASKED_VENDOR_WEBGL || pname === GL_VENDOR) {
+					return webglVendor;
+				}
+				if (pname === UNMASKED_RENDERER_WEBGL || pname === GL_RENDERER) {
+					return webglRenderer;
+				}
+				return ctx.call();
+			},
+		});
+	}
+
 	// --- audio ------------------------------------------------------------
 
 	const audioSampleRateOffset = (sessionRng() - 0.5) * 4; // [-2, 2) Hz
@@ -205,8 +290,6 @@ export default function (client: ScramjetClient) {
 
 	// --- timezone ---------------------------------------------------------
 
-	const targetZone =
-		TARGET_TIMEZONES[Math.floor(sessionRng() * TARGET_TIMEZONES.length)];
 	const realOffsetMinutes = client.natives.call(
 		"Date.prototype.getTimezoneOffset",
 		new Date()
@@ -233,6 +316,23 @@ export default function (client: ScramjetClient) {
 		},
 	});
 
+	// --- language ---------------------------------------------------------
+
+	client.Trap("navigator.language", {
+		get(ctx) {
+			return configuredProfile?.language ?? ctx.get();
+		},
+	});
+	try {
+		client.Trap("navigator.languages", {
+			get(ctx) {
+				return configuredProfile ? [...configuredProfile.languages] : ctx.get();
+			},
+		});
+	} catch {
+		// languages is a plain array in some engines; leave it alone
+	}
+
 	// --- screen -----------------------------------------------------------
 
 	let spoofedWidth = 0;
@@ -244,8 +344,8 @@ export default function (client: ScramjetClient) {
 			!COMMON_SCREEN_WIDTHS.has(realWidth) ||
 			!COMMON_SCREEN_HEIGHTS.has(realHeight)
 		) {
-			spoofedWidth = 1920;
-			spoofedHeight = 1080;
+			spoofedWidth = configuredProfile?.screenWidth ?? 1920;
+			spoofedHeight = configuredProfile?.screenHeight ?? 1080;
 		}
 	} catch {
 		// screen access failed entirely; fall through to real values

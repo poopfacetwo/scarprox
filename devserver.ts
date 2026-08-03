@@ -16,6 +16,7 @@ import rspackConfig from "./rspack.config.ts";
 import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./packages/bootstrap/src/proxy-pool.ts";
 import type { ProxyPoolConfig } from "./packages/bootstrap/src/common.ts";
 import { wispTokenMatches, wispUrlWithToken } from "./packages/bootstrap/src/common.ts";
+import { metrics, handleMetricsRequest } from "./packages/bootstrap/src/metrics.ts";
 
 const image = await fs.readFile("./assets/scramjet-mini-noalpha.png");
 
@@ -95,6 +96,9 @@ if (proxyConfigRaw) {
 }
 
 const wispserver = http.createServer((req, res) => {
+    // Prometheus-format metrics for self-hosters; anything else is a
+    // placeholder reply (the real work happens on upgrade).
+    if (handleMetricsRequest(req, res)) return;
     res.writeHead(200, { "Content-Type": "text/plain" });
     res.end("wisp server js rewrite");
 });
@@ -110,6 +114,11 @@ wispserver.on("upgrade", (req, socket, head) => {
         socket.destroy();
         return;
     }
+    metrics.wispConnectionsTotal++;
+    metrics.wispConnectionsActive++;
+    socket.once("close", () => {
+        metrics.wispConnectionsActive--;
+    });
     // Changed type to `any` to prevent TS strict type matching errors with wisp.routeRequest
     const connOptions: any = {}; 
     if (proxyFactory) {

@@ -35,7 +35,8 @@ export function flagEnabled(
 		flag === "blockWebRTC" ||
 		flag === "blockDataUrls" ||
 		flag === "spoofHardware" ||
-		flag === "spoofFingerprint"
+		flag === "spoofFingerprint" ||
+		flag === "spoofBehavior"
 	) {
 		return securityFlagEnabled(flag, context.config, url);
 	}

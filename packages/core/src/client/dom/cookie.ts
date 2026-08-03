@@ -16,6 +16,10 @@ export default function (client: ScramjetClient, self: Self) {
 		},
 	});
 
-	// @ts-ignore
-	delete self.cookieStore;
+	try {
+		// @ts-ignore
+		delete self.cookieStore;
+	} catch {
+		// non-configurable in this browser, can't remove it
+	}
 }

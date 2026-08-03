@@ -158,6 +158,14 @@ export function rewriteHtmlStream(
 	let decoder: _TextDecoder | null = null;
 	let rewriter: StreamingHtmlRewriter | null = null;
 
+	let __dbgIn = 0;
+	let __dbgOut = 0;
+	const __dbgLog = (msg: string) => {
+		try {
+			(console as any).log("[stream-dbg]", parsed.url.href.slice(0, 60), msg);
+		} catch {}
+	};
+
 	return new ReadableStream<Uint8Array<ArrayBufferLike>>({
 		start(controller) {
 			rewriter = new StreamingHtmlRewriter(handler.context, parsed.meta, {
@@ -167,32 +175,48 @@ export function rewriteHtmlStream(
 				headers: response.rawHeaders,
 				history: parsed.trackedClient?.history,
 			}, (chunk) => {
+				__dbgOut += chunk.length;
 				controller.enqueue(encoder.encode(chunk));
 			});
 		},
 		async pull(controller) {
-			const { done, value } = await reader.read();
-			if (done) {
-				// Stream ended before enough bytes were sniffed: decode what
-				// we buffered with the encoding we could determine.
-				if (!decoder) {
-					const encoding = sniffEncoding(
-						sniffBuffer,
-						response.headers.get("content-type")
-					);
-					decoder = new _TextDecoder(encoding);
-					const head = decoder.decode(sniffBuffer, { stream: true });
-					if (head) rewriter!.write(head);
+			let value: Uint8Array | undefined;
+			try {
+				const r = await reader.read();
+				value = r.value;
+				if (r.done) {
+					__dbgLog(`READ-DONE totalIn=${__dbgIn} totalOut=${__dbgOut}`);
+					// Stream ended before enough bytes were sniffed: decode what
+					// we buffered with the encoding we could determine.
+					if (!decoder) {
+						const encoding = sniffEncoding(
+							sniffBuffer,
+							response.headers.get("content-type")
+						);
+						decoder = new _TextDecoder(encoding);
+						const head = decoder.decode(sniffBuffer, { stream: true });
+						if (head) rewriter!.write(head);
+					}
+					const trailing = decoder.decode();
+					if (trailing) rewriter!.write(trailing);
+					rewriter!.end();
+					__dbgLog(`REWRITE-END totalIn=${__dbgIn} totalOut=${__dbgOut}`);
+					controller.close();
+					__dbgLog(`STREAM-CLOSED totalIn=${__dbgIn} totalOut=${__dbgOut}`);
+					return;
 				}
-				const trailing = decoder.decode();
-				if (trailing) rewriter!.write(trailing);
-				rewriter!.end();
-				controller.close();
-				return;
+			} catch (e) {
+				__dbgLog(`READ-EXC totalIn=${__dbgIn} totalOut=${__dbgOut} ${(e as Error)?.message ?? e}`);
+				throw e;
+			}
+
+			__dbgIn += (value as Uint8Array).length;
+			if (__dbgIn < 1048576 && __dbgIn % 65536 < 4096) {
+				__dbgLog(`READ chunk=${(value as Uint8Array).length} totalIn=${__dbgIn} totalOut=${__dbgOut}`);
 			}
 
 			if (decoder) {
-				const text = decoder.decode(value, { stream: true });
+				const text = decoder.decode(value as Uint8Array, { stream: true });
 				if (text) rewriter!.write(text);
 				return;
 			}
