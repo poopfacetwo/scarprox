@@ -45,9 +45,15 @@ export const defaultConfig: ScramjetConfig = {
 		allowFailedIntercepts: false,
 		encapsulateWorkers: true,
 		debugSourceURL: false,
+		// balanced-level security defaults
+		blockWebRTC: true,
+		blockDataUrls: false,
+		spoofHardware: true,
+		spoofFingerprint: true,
 	},
 	siteFlags: {},
 	maskedfiles: [],
+	securityLevel: "balanced",
 };
 
 export const defaultConfigDev: ScramjetConfig = {

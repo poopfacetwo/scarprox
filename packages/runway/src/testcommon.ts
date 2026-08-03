@@ -20,9 +20,9 @@ export type Test = {
 	name: string;
 	port: number;
 	/**
-	 * Hostname used in the URL passed to the harness (default `musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev`).
+	 * Hostname used in the URL passed to the harness (default `symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev`).
 	 * Cleartext traffic goes to `127.0.0.1:testPort` with a matching `Host` header (no `/etc/hosts`).
-	 * When set to anything other than `musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev` or `127.0.0.1`, {@link runwayTestTargetUrl}
+	 * When set to anything other than `symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev` or `127.0.0.1`, {@link runwayTestTargetUrl}
 	 * defaults the scheme to `https` unless {@link Test.scheme} is set.
 	 */
 	hostname?: string;
@@ -36,8 +36,8 @@ export type Test = {
 	scheme?: "http" | "https";
 	/**
 	 * If set, {@link runwayTestTargetUrl} includes {@link Test.port} in the
-	 * hostname-based URL (e.g. `https://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:12345/…` instead of
-	 * `https://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev/…`). Useful for tests whose embedded resource URLs
+	 * hostname-based URL (e.g. `https://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:12345/…` instead of
+	 * `https://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev/…`). Useful for tests whose embedded resource URLs
 	 * also reference the explicit harness port.
 	 */
 	useExplicitTargetPort?: boolean;
@@ -74,7 +74,7 @@ export function runwayCleartextRoots(test: Test): string[] {
 export function runwayCleartextHttpsHostList(test: Test): string[] {
 	const roots = runwayCleartextRoots(test);
 	if (roots.length === 0) return [];
-	return [...new Set([...roots, "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev", "127.0.0.1"])];
+	return [...new Set([...roots, "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev", "127.0.0.1"])];
 }
 
 /**
@@ -91,11 +91,11 @@ export function runwayCleartextSiteForHarness(
 
 /** URL the harness loads for this test (honours {@link Test.hostname} and {@link Test.scheme}). */
 export function runwayTestTargetUrl(test: Test): string {
-	const hostname = test.hostname ?? "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev";
+	const hostname = test.hostname ?? "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev";
 	let scheme = test.scheme;
 	if (!scheme) {
 		scheme =
-			hostname !== "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev" && hostname !== "127.0.0.1" ? "https" : "http";
+			hostname !== "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" && hostname !== "127.0.0.1" ? "https" : "http";
 	}
 	const path = test.path ?? "/";
 	const normalizedPath = path.startsWith("/") ? path : `/${path}`;
@@ -473,7 +473,7 @@ export function multiFrameTest(props: {
 		const server = http.createServer((req, res) => {
 			if (req.url === "/") {
 				res.writeHead(302, {
-					Location: `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${port}/${props.root.id}`,
+					Location: `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${port}/${props.root.id}`,
 				});
 				res.end();
 			} else {
@@ -495,7 +495,7 @@ export function multiFrameTest(props: {
 							(server) => server.js[subframe]
 						)!;
 						subframesHtml.push(`
-							<iframe src="http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${server.port}/${subframe}"></iframe>
+							<iframe src="http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${server.port}/${subframe}"></iframe>
 						`);
 					}
 					res.writeHead(200, { "Content-Type": "text/html" });
@@ -541,7 +541,7 @@ export function multiFrameTest(props: {
 			servers[frame.originid] = server;
 		}
 
-		const url = `http://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:${server.port}/${frame.id}`;
+		const url = `http://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:${server.port}/${frame.id}`;
 		server.js[frame.id] = frame.js({
 			url,
 		});

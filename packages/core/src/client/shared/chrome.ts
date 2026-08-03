@@ -36,7 +36,9 @@ export default function (client: ScramjetClient, self: any) {
 	if (!iswindow) return;
 	// DOM specific ones below here
 
-	Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
+	// Service workers are handled by shared/serviceworker.ts, which stubs
+	// `navigator.serviceWorker` so proxied sites can't register workers that
+	// would escape the proxy scope.
 	del("MediaDevices.prototype.setCaptureHandleConfig");
 
 	// web bluetooth api

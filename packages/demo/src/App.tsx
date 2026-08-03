@@ -1,21 +1,44 @@
-import { css, createDelegate, type Component } from "dreamland/core";
-import type { Frame } from "@mercuryworkshop/scramjet-controller";
+import { css, type Component } from "dreamland/core";
 import FlagEditor from "./components/FlagEditor";
 import BrowserView from "./pages/BrowserView";
 import RequestViewer from "./pages/RequestViewer";
 import PlaygroundView from "./pages/Playground";
 import SettingsView from "./pages/SettingsPage";
-import { Omnibox } from "./pages/BrowserView";
+import PerformanceView from "./pages/PerformanceView";
+import { Omnibox, browserState, closeTab, newTab } from "./pages/BrowserView";
 import { requestsState } from "./pages/RequestViewer";
 
 const App: Component<
 	{},
 	{},
 	{
-		activeTab: "browser" | "requests" | "playground" | "settings";
+		activeTab: "browser" | "requests" | "playground" | "settings" | "perf";
 	}
 > = function (cx) {
 	this.activeTab ??= "browser";
+
+	cx.mount = () => {
+		addEventListener("keydown", (e: KeyboardEvent) => {
+			if (!(e.ctrlKey || e.metaKey)) return;
+			const key = e.key.toLowerCase();
+			if (key === "l") {
+				e.preventDefault();
+				const el = document.getElementById("search") as HTMLInputElement | null;
+				el?.focus();
+				el?.select();
+			} else if (key === "t") {
+				e.preventDefault();
+				newTab();
+			} else if (key === "w") {
+				e.preventDefault();
+				closeTab(
+					browserState.activeTabId ??
+						browserState.tabs[0]?.id ??
+						""
+				);
+			}
+		});
+	};
 	return (
 		<div>
 			<div class="top-bar">
@@ -63,6 +86,16 @@ const App: Component<
 					>
 						Settings
 					</button>
+					<button
+						class={use(this.activeTab).map(
+							(tab) => `tab-button ${tab === "perf" ? "active" : ""}`
+						)}
+						on:click={() => {
+							this.activeTab = "perf";
+						}}
+					>
+						Performance
+					</button>
 					{use(this.activeTab)
 						.map((tab) => tab === "browser")
 						.andThen(<Omnibox />)}
@@ -108,6 +141,16 @@ const App: Component<
 				)}
 			>
 				<SettingsView />
+			</div>
+			<div
+				class={use(this.activeTab).map(
+					(tab) =>
+						`tab-panel perf-panel ${tab === "perf" ? "active" : ""}`
+				)}
+			>
+				<PerformanceView
+					active={use(this.activeTab).map((tab) => tab === "perf")}
+				/>
 			</div>
 		</div>
 	);
@@ -205,12 +248,20 @@ App.style = css`
 	.requests-panel {
 		flex-direction: column;
 	}
+	.browser-panel {
+		flex-direction: column;
+	}
 	.playground-panel {
 		width: 100%;
 		min-width: 0;
 		min-height: 0;
 	}
 	.settings-tab {
+		width: 100%;
+		min-width: 0;
+		min-height: 0;
+	}
+	.perf-panel {
 		width: 100%;
 		min-width: 0;
 		min-height: 0;

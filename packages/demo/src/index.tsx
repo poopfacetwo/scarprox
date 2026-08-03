@@ -2,15 +2,25 @@ import LoadInterstitial from "./components/LoadInterstitial";
 import App from "./App";
 import LibcurlClient from "@mercuryworkshop/libcurl-transport";
 import EpoxyClient from "@mercuryworkshop/epoxy-transport";
-import { defaultConfigDev } from "@mercuryworkshop/scramjet";
+import { defaultConfigDev, Tap } from "@mercuryworkshop/scramjet";
 import { Controller } from "@mercuryworkshop/scramjet-controller";
 import { HttpCachePlugin } from "@mercuryworkshop/scramjet-utils";
 import { demoSettingsStore } from "./store";
+import { createState } from "dreamland/core";
 
 let app = document.getElementById("app")!;
 
 let controller: InstanceType<typeof Controller>;
 const cachePlugin = new HttpCachePlugin();
+
+// Reactive view of transport health, surfaced in the performance dashboard.
+export const transportHealthState = createState({
+	status: "unknown" as "unknown" | "healthy" | "degraded",
+	checks: 0,
+	failures: 0,
+	lastChecked: 0,
+	lastReconnect: 0,
+});
 
 export function getTransport(): LibcurlClient | EpoxyClient {
 	const wispUrl = demoSettingsStore.wispUrl;
@@ -23,8 +33,142 @@ export function getTransport(): LibcurlClient | EpoxyClient {
 	}
 }
 
-async function waitForControllerOrReady(timeoutMs = 10000): Promise<void> {
-	if (navigator.serviceWorker.controller) return;
+// Structural subset of the transport interface we need for health checks;
+// both libcurl and epoxy clients satisfy it.
+type HealthCheckableTransport = {
+	init: () => Promise<void>;
+	request: (
+		remote: URL,
+		method: string,
+		body: BodyInit | null,
+		headers: [string, string][],
+		signal: AbortSignal | undefined
+	) => Promise<unknown>;
+};
+
+async function healthCheckTransport(
+	transport: HealthCheckableTransport
+): Promise<boolean> {
+	try {
+		await transport.init();
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), 5000);
+		try {
+			await transport.request(
+				new URL(location.origin + "/"),
+				"GET",
+				null,
+				[],
+				controller.signal
+			);
+			return true;
+		} finally {
+			clearTimeout(timer);
+		}
+	} catch (e) {
+		console.warn("[demo] transport health check failed:", e);
+		return false;
+	}
+}
+
+export async function getTransportAuto(): Promise<LibcurlClient | EpoxyClient> {
+	const wispUrl = demoSettingsStore.wispUrl;
+	if (demoSettingsStore.transport !== "auto") return getTransport();
+
+	console.log("[demo] transport is 'auto', probing libcurl -> epoxy");
+	const candidates: (LibcurlClient | EpoxyClient)[] = [
+		new LibcurlClient({ wisp: wispUrl }),
+		new EpoxyClient({ wisp: wispUrl }),
+	];
+	for (const candidate of candidates) {
+		if (await healthCheckTransport(candidate)) return candidate;
+	}
+	throw new Error(
+		"All transports failed health checks — is the wisp server reachable at " +
+			wispUrl +
+			"? This site may require a transport that is disabled."
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Transport health monitoring + auto-reconnect.
+//
+// The controller fires `transportHooks.error` whenever a proxied request
+// fails inside the transport; we health-check the current transport and, if
+// it's dead, build a fresh one (respecting the "auto" setting) and hand it
+// back so the controller retries the failed request once. A background timer
+// also probes the transport periodically so a silently-dead tunnel gets
+// replaced before the next navigation hits it.
+// ---------------------------------------------------------------------------
+
+const TRANSPORT_HEALTH_CHECK_INTERVAL_MS = 30_000;
+
+function setupTransportHealthMonitoring(
+	controller: InstanceType<typeof Controller>
+): void {
+	let checking = false;
+
+	// eslint-disable-next-line no-inner-declarations
+	async function maybeReplaceTransport(): Promise<boolean> {
+		const current = controller.transport;
+		if (await healthCheckTransport(current)) {
+			transportHealthState.status = "healthy";
+			transportHealthState.checks++;
+			transportHealthState.lastChecked = Date.now();
+			return false;
+		}
+		transportHealthState.status = "degraded";
+		transportHealthState.checks++;
+		transportHealthState.failures++;
+		transportHealthState.lastChecked = Date.now();
+		console.warn("[demo] transport health check failed; reconnecting");
+		try {
+			const fresh = await getTransportAuto();
+			if (fresh !== current) {
+				controller.setTransport(fresh);
+				transportHealthState.lastReconnect = Date.now();
+				console.log("[demo] transport replaced");
+			}
+			transportHealthState.status = "healthy";
+			return true;
+		} catch (e) {
+			console.error(
+				"[demo] all transports unhealthy; keeping current one:",
+				e
+			);
+		}
+		return false;
+	}
+
+	Tap.tap(
+		controller.transportHooks.error,
+		async (_context, props) => {
+			if (checking) return;
+			checking = true;
+			try {
+				props.setTransport = (await maybeReplaceTransport())
+					? controller.transport
+					: undefined;
+			} finally {
+				checking = false;
+			}
+		},
+		undefined,
+		{ after: [] }
+	);
+
+	setInterval(() => {
+		if (checking) return;
+		checking = true;
+		// Run async but don't serialize with the hook path; failures inside
+		// the interval are just logged, never thrown into the page.
+		void maybeReplaceTransport().finally(() => {
+			checking = false;
+		});
+	}, TRANSPORT_HEALTH_CHECK_INTERVAL_MS);
+}
+
+async function waitForControllerOrReady(timeoutMs = 10000): Promise<void> {	if (navigator.serviceWorker.controller) return;
 
 	const ready = navigator.serviceWorker.ready.then(() => {});
 	const controllerChanged = new Promise<void>((resolve) => {
@@ -95,11 +239,13 @@ async function init() {
 		}
 		controller = new Controller({
 			serviceworker: readySw,
-			transport: getTransport(),
+			transport: await getTransportAuto(),
 			scramjetConfig: defaultConfigDev,
+			securityLevel: "balanced",
 		});
 		await controller.wait();
 		console.log(controller);
+		setupTransportHealthMonitoring(controller);
 		interstitial.$.state.status = "Controller initialized";
 		interstitial.close();
 	} catch (e) {
@@ -129,5 +275,14 @@ async function mount() {
 	}
 }
 
-init().then(() => mount());
+// If this page is running inside a proxied frame (path starts with the
+// controller prefix), never boot the demo: it would register its own service
+// worker relative to the frame URL and nest more frames — the self-embedding
+// loop that happens when a proxied navigation misses the SW.
+if (location.pathname.startsWith("/~/sj/")) {
+	document.getElementById("app")!.textContent = "";
+} else {
+	init().then(() => mount());
+}
+
 export { controller, cachePlugin };

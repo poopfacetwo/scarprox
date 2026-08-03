@@ -1,9 +1,13 @@
 import { ScramjetClient } from "@client/index";
 
 export default function (client: ScramjetClient) {
-	// protocol handlers will not work out of the box since there's no guarantee the service worker will be set up
-	// or any other expectations that the user agent might need
-	// sites can set this up themselves if they want to
+	// In permissive mode sites are allowed to register protocol handlers
+	// themselves (their URLs get rewritten by the normal machinery anyway).
+	// In strict/balanced mode we refuse, because a handler registration is a
+	// persistent, cross-session side effect on the user's browser that a
+	// proxied page should not be able to create.
+	if (client.config.securityLevel === "permissive") return;
+
 	client.Proxy("Navigator.prototype.registerProtocolHandler", {
 		apply(ctx) {
 			ctx.return();

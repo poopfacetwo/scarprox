@@ -21,8 +21,6 @@ const SEC_HEADERS = new _Set([
 	"cross-origin-embedder-policy",
 	"cross-origin-opener-policy",
 	"cross-origin-resource-policy",
-	"content-security-policy",
-	"content-security-policy-report-only",
 	"expect-ct",
 	"feature-policy",
 	"origin-isolation",
@@ -48,6 +46,12 @@ const URL_HEADERS = new _Set([
 	"referer",
 ]) as _Set<string>;
 
+/**
+ * Emulate Content-Security-Policy by *relaxing* it rather than deleting it.
+ * See shared/rewriters/csp.ts for the directive logic.
+ */
+import { rewriteCsp } from "@/shared/rewriters/csp";
+
 function rewriteLinkHeader(
 	link: string,
 	context: ScramjetContext,
@@ -70,6 +74,27 @@ export async function rewriteResponseHeaders(
 		headers.delete(cspHeader);
 	}
 
+	// Content-Security-Policy is only honored on document responses. Emulate
+	// it by relaxing (never fully removing) the origin's policy so the
+	// rewritten page still runs; for non-document responses the browser
+	// ignores these headers anyway, so keep deleting them.
+	if (parsed.destination === "document" || parsed.destination === "iframe") {
+		for (const cspHeader of ["content-security-policy", "content-security-policy-report-only"]) {
+			const policy = headers.get(cspHeader);
+			if (policy) {
+				const rewritten = rewriteCsp(policy, handler.context.prefix.origin);
+				if (rewritten) {
+					headers.set(cspHeader, rewritten);
+				} else {
+					headers.delete(cspHeader);
+				}
+			}
+		}
+	} else {
+		headers.delete("content-security-policy");
+		headers.delete("content-security-policy-report-only");
+	}
+
 	for (const urlHeader of URL_HEADERS) {
 		if (headers.has(urlHeader)) {
 			const url = headers.get(urlHeader)!;
@@ -82,6 +107,20 @@ export async function rewriteResponseHeaders(
 		const link = headers.get("link")!;
 		const rewritten = rewriteLinkHeader(link, handler.context, parsed.meta);
 		headers.set("link", rewritten);
+	}
+
+	// Since we request `Accept-Encoding: identity` for the content types we
+	// rewrite, any Content-Encoding the origin still applies (e.g. a server
+	// ignoring the negotiation) refers to bytes we've already decoded — strip
+	// it so the browser doesn't try to decompress the rewritten body. Binary
+	// passthrough destinations keep their encoding untouched.
+	if (
+		["document", "iframe", "script", "style", "worker", "sharedworker"].includes(
+			parsed.destination
+		) &&
+		headers.has("content-encoding")
+	) {
+		headers.delete("content-encoding");
 	}
 
 	if (headers.get("accept") === "text/event-stream") {
@@ -125,6 +164,20 @@ export function rewriteRequestHeaders(
 
 	// avoid leaking the scramjet referer
 	headers.delete("Referer");
+
+	// Rewriting a compressed body requires decompress -> rewrite -> recompress
+	// (or buffering the whole body in memory). Instead, negotiate identity
+	// encoding for the content types we rewrite so the raw text flows through
+	// the rewriter directly. Binary destinations keep the browser's original
+	// Accept-Encoding and stay compressed end to end.
+	if (
+		["document", "iframe", "script", "style", "worker", "sharedworker"].includes(
+			parsed.destination
+		)
+	) {
+		headers.delete("accept-encoding");
+		headers.set("Accept-Encoding", "identity");
+	}
 
 	const rawOriginUrl =
 		parsed.referrerSourceUrl !== undefined
@@ -394,7 +447,7 @@ function resolveFetchInitiatorUrl(
  * https://w3c.github.io/webappsec-secure-contexts/#is-url-trustworthy.
  *
  * This is a slimmed-down implementation: HTTPS / WSS, file:, and the common
- * loopback hostnames (musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev, *.musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev, 127.0.0.0/8, ::1) are treated as
+ * loopback hostnames (symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev, *.symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev, 127.0.0.0/8, ::1) are treated as
  * trustworthy. Everything else (including plain http:// to a real hostname) is
  * not.
  */
@@ -412,8 +465,8 @@ function isPotentiallyTrustworthy(url: URL): boolean {
 }
 
 function isLoopbackHost(hostname: string): boolean {
-	if (hostname === "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev" || hostname === "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev.") return true;
-	if (hostname.endsWith(".musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev") || hostname.endsWith(".musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev.")) {
+	if (hostname === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev" || hostname === "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev.") return true;
+	if (hostname.endsWith(".symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev") || hostname.endsWith(".symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev.")) {
 		return true;
 	}
 	if (hostname === "[::1]" || hostname === "::1") return true;
@@ -505,14 +558,14 @@ function computeSameSiteContext(
 /**
  * Compute the "registrable domain" (eTLD+1) of a hostname for same-site comparison.
  * This is a simplified implementation that handles common test cases
- * (musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev, IPs, and typical domain structures) without a full PSL lookup.
+ * (symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev, IPs, and typical domain structures) without a full PSL lookup.
  */
 function registrableDomain(hostname: string): string {
 	// IPv4 / IPv6: site = exact IP
 	if (/^[\d.]+$/.test(hostname) || hostname.includes(":")) return hostname;
 
 	const labels = hostname.split(".");
-	if (labels.length <= 1) return hostname; // bare hostname like "musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev"
+	if (labels.length <= 1) return hostname; // bare hostname like "symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev"
 
 	// Strip a leading "www." for same-site comparison so that
 	// www.example.com and example.com are treated as the same site.

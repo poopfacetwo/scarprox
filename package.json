@@ -11,6 +11,7 @@
 		"dev": "node --no-warnings=ExperimentalWarning devserver.ts",
 		"dev:debug": "DEBUG=1 node --no-warnings=ExperimentalWarning devserver.ts",
 		"test:package": "ava tests/ci/packageValidation.js",
+		"test:unit": "node --no-warnings=ExperimentalWarning --experimental-strip-types --test tests/ci/*.test.ts",
 		"preinstall": "npx only-allow pnpm"
 	},
 	"ava": {

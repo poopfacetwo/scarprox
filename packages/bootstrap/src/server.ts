@@ -17,7 +17,9 @@ import {
 	SCRAMJET_UTILS_PACKAGE_NAME,
 	SCRAMJET_UTILS_PINNED_MAJOR_VERSION,
 	BootstrapOptions,
+	wispTokenMatches,
 } from "./common";
+import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./proxy-pool";
 
 const bootstrapRoot = import.meta.dirname;
 
@@ -26,6 +28,7 @@ type ServerBootstrapOptions = BootstrapOptions & {
 };
 
 let config: ServerBootstrapOptions;
+let proxyFactory: ProxySocketFactory | null = null;
 
 async function sendFile(
 	res: http.ServerResponse,
@@ -104,8 +107,25 @@ function routeUpgrade(
 ): boolean {
 	if (!req.url) return false;
 	if (!req.url.startsWith("/wisp/")) return false;
+	if (!wispTokenMatches(req.url, config.wispToken)) {
+		socket.write(
+			"HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+		);
+		socket.destroy();
+		return true;
+	}
 
-	wisp.routeRequest(req, socket, head);
+	const connOptions: Record<string, unknown> = {};
+	if (proxyFactory) {
+		connOptions.TCPSocket = class extends WispProxyTCPSocket {
+			constructor(hostname: string, port: number) {
+				super(hostname, port, proxyFactory!);
+			}
+		};
+		connOptions.UDPSocket = WispProxyUDPSocket;
+	}
+
+	wisp.routeRequest(req, socket, head, connOptions);
 	return true;
 }
 
@@ -283,6 +303,16 @@ export async function bootstrap(
 	} else {
 		await unpack(utilsMeta.dist.tarball, "scramjet-utils");
 		console.log(`Downloaded Scramjet Utils version: ${utilsMeta.version}`);
+	}
+
+	if (config.proxyPool && config.proxyPool.proxies.length > 0) {
+		console.log(
+			`Initializing proxy pool with ${config.proxyPool.proxies.length} proxies across ${new Set(config.proxyPool.proxies.map((p) => p.region)).size} regions`
+		);
+		const pool = new ProxyPool(config.proxyPool);
+		proxyFactory = new ProxySocketFactory(pool);
+	} else {
+		proxyFactory = null;
 	}
 
 	return {

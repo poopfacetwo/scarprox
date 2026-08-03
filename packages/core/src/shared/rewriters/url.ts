@@ -215,7 +215,7 @@ export function unrewriteUrl(url: string | URL, context: ScramjetContext) {
 		return url.substring(context.prefix.href.length);
 	} else if (url.startsWith(context.prefix.href + "data:")) {
 		return url.substring(context.prefix.href.length);
-	} else if (url.startsWith("mailto:") || url.startsWith("about:")) {
+} else if (url.startsWith("mailto:") || url.startsWith("about:")) {
 		return url;
 	} else if (url.startsWith("http:") || url.startsWith("https:")) {
 		const realUrl = tryCanParseURL(url);
@@ -224,23 +224,23 @@ export function unrewriteUrl(url: string | URL, context: ScramjetContext) {
 			// custom protocol
 			return url;
 		}
-		if (!realUrl.href.startsWith(context.prefix.href)) {
-			dbg.error("unrewriteurl: unexpected url", url);
-			return url;
+		if (realUrl.href.startsWith(context.prefix.href)) {
+			const decodedHash = context.interface.codecDecode(realUrl.hash.slice(1));
+			const realHash = decodedHash ? "#" + decodedHash : "";
+			realUrl.hash = "";
+			realUrl.search = "";
+			
+			return (
+				context.interface.codecDecode(
+					realUrl.href.slice(context.prefix.href.length)
+				) + realHash
+			);
 		}
-		const decodedHash = context.interface.codecDecode(realUrl.hash.slice(1));
-		const realHash = decodedHash ? "#" + decodedHash : "";
-		realUrl.hash = "";
-		realUrl.search = "";
-
-		return (
-			context.interface.codecDecode(
-				realUrl.href.slice(context.prefix.href.length)
-			) + realHash
-		);
-	} else if (url == "") {
+		// External URL (doesn't start with prefix)
 		return url;
-	} else {
+		} else if (url == "") {
+		return url;
+		} else {
 		dbg.error("unrewriteurl: unexpected url", url);
 		return url;
 	}

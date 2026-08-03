@@ -1,4 +1,4 @@
-import type { RawHeaders } from "@mercuryworkshop/proxy-transports";
+import type { ProxyTransport, RawHeaders } from "@mercuryworkshop/proxy-transports";
 import type { CONTROLLERFRAME } from "./symbols";
 import type { Frame } from ".";
 export type BodyType =
@@ -40,6 +40,16 @@ export type Controllerbound = {
 	initRemoteTransport: [MessagePort];
 };
 
+export type SwStats = {
+	assetCacheHits: number;
+	assetCacheMisses: number;
+	blocked: number;
+	assetCacheEntries: number;
+	tabs: number;
+	inFlight: number;
+	diagnostics: string[];
+};
+
 export type SWbound = {
 	sendSetCookie: [
 		{
@@ -47,6 +57,7 @@ export type SWbound = {
 			options?: CookieSyncOptions;
 		},
 	];
+	getStats: [undefined, SwStats];
 };
 
 export type TransportToController = {
@@ -129,6 +140,23 @@ export type FrameErrorHooks = {
 		props: {
 			setResponse?: TransferResponse;
 			suppressError?: boolean;
+		};
+	};
+};
+
+/**
+ * Controller-level transport health hooks. `error` fires when a proxied
+ * request fails inside the transport; a subscriber can health-check its
+ * transport and set `props.setTransport` to swap in a fresh one (the failed
+ * request is retried once with it).
+ */
+export type ControllerTransportHooks = {
+	error: {
+		context: {
+			error: unknown;
+		};
+		props: {
+			setTransport?: ProxyTransport;
 		};
 	};
 };

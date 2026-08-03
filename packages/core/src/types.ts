@@ -28,7 +28,30 @@ export type ScramjetFlags = {
 	debugTrampolines: boolean;
 	debugSourceURL: boolean;
 	encapsulateWorkers: boolean;
+	/** Replace WebRTC's ICE candidate flow so local IPs are never exposed. */
+	blockWebRTC: boolean;
+	/** Reject `data:` / `javascript:` URLs in navigation-adjacent APIs. */
+	blockDataUrls: boolean;
+	/** Report spoofed navigator.hardwareConcurrency / deviceMemory values. */
+	spoofHardware: boolean;
+	/**
+	 * Randomize fingerprinting surfaces: canvas (getImageData / toDataURL),
+	 * WebGL (vendor / renderer / readPixels), audio (sampleRate), timezone
+	 * (getTimezoneOffset / Intl timeZone) and screen dimensions.
+	 */
+	spoofFingerprint: boolean;
 };
+
+/**
+ * Preset security posture. Each level maps to a set of sensible default flags
+ * (see `flagsForSecurityLevel` in shared/security.ts); individual flags can
+ * still be overridden per-site via `siteFlags`.
+ *
+ * - "strict":    maximum privacy. blocks WebRTC local-IP leaks and data: URLs.
+ * - "balanced":  privacy for the big leaks (WebRTC), allows data: URLs.
+ * - "permissive": minimal interception, maximum site compatibility.
+ */
+export type SecurityLevel = "strict" | "balanced" | "permissive";
 
 export interface ScramjetConfig {
 	globals: {
@@ -48,6 +71,8 @@ export interface ScramjetConfig {
 	flags: ScramjetFlags;
 	siteFlags: Record<string, Partial<ScramjetFlags>>;
 	maskedfiles: string[];
+	/** Security posture; selects default values for the security-related flags. */
+	securityLevel: SecurityLevel;
 }
 
 /**

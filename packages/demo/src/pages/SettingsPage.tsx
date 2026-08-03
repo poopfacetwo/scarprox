@@ -1,5 +1,6 @@
 import { css, type Component } from "dreamland/core";
 import { controller, getTransport } from "..";
+import { flagStore } from "../components/FlagEditor";
 import {
 	AVAILABLE_TRANSPORTS,
 	type AvailableTransports,
@@ -10,6 +11,30 @@ import {
 	normalizeTransport,
 	normalizeWispUrl,
 } from "../store";
+
+const EXPORT_APP = "scramjet-demo-settings";
+const EXPORT_VERSION = 1;
+
+function buildExportState() {
+	return {
+		app: EXPORT_APP,
+		version: EXPORT_VERSION,
+		settings: {
+			transport: demoSettingsStore.transport,
+			wispUrl: demoSettingsStore.wispUrl,
+			homeUrl: demoSettingsStore.homeUrl,
+			maxRequests: demoSettingsStore.maxRequests,
+			history: demoSettingsStore.history,
+		},
+		flags: Object.fromEntries(
+			Object.keys(flagStore).map((key) => [
+				key,
+				flagStore[key as keyof typeof flagStore],
+			])
+		),
+		cookies: JSON.parse(controller.cookieJar.dump()) as Record<string, unknown>,
+	};
+}
 
 const SettingsView: Component<
 	{},
@@ -83,6 +108,95 @@ const SettingsView: Component<
 		await applySettings();
 	};
 
+	const exportState = () => {
+		this.error = "";
+		try {
+			const blob = new Blob([JSON.stringify(buildExportState(), null, 2)], {
+				type: "application/json",
+			});
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = `scramjet-demo-${new Date().toISOString().slice(0, 10)}.json`;
+			link.click();
+			URL.revokeObjectURL(url);
+			this.status = "Exported settings, flags, and cookie jar.";
+		} catch (error) {
+			this.status = "";
+			this.error =
+				error instanceof Error ? error.message : "Failed to export settings.";
+		}
+	};
+
+	const importState = async (file: File) => {
+		this.error = "";
+		this.status = "Importing settings...";
+		try {
+			const parsed: unknown = JSON.parse(await file.text());
+			if (
+				typeof parsed !== "object" ||
+				parsed === null ||
+				(parsed as Record<string, unknown>).app !== EXPORT_APP ||
+				(parsed as Record<string, unknown>).version !== EXPORT_VERSION
+			) {
+				throw new Error("Not a scramjet demo settings file.");
+			}
+			const data = parsed as {
+				settings?: Record<string, unknown>;
+				flags?: Record<string, unknown>;
+				cookies?: Record<string, unknown>;
+			};
+
+			const settings = data.settings ?? {};
+			if (typeof settings.transport === "string") {
+				demoSettingsStore.transport = normalizeTransport(settings.transport);
+			}
+			if (typeof settings.wispUrl === "string") {
+				demoSettingsStore.wispUrl = normalizeWispUrl(settings.wispUrl);
+			}
+			if (typeof settings.homeUrl === "string") {
+				demoSettingsStore.homeUrl = normalizeHomeUrl(settings.homeUrl);
+			}
+			if (
+				typeof settings.maxRequests === "string" ||
+				typeof settings.maxRequests === "number"
+			) {
+				demoSettingsStore.maxRequests = normalizeMaxRequests(
+					settings.maxRequests
+				);
+			}
+			if (Array.isArray(settings.history)) {
+				demoSettingsStore.history = settings.history
+					.filter((entry): entry is string => typeof entry === "string")
+					.slice(-100);
+			}
+
+			if (data.flags && typeof data.flags === "object") {
+				const flags: Record<string, boolean> = {};
+				for (const [key, value] of Object.entries(data.flags)) {
+					if (key in flagStore && typeof value === "boolean") {
+						flags[key] = value;
+					}
+				}
+				Object.assign(flagStore, flags);
+				Object.assign(controller.scramjetConfig.flags, flagStore);
+			}
+
+			if (data.cookies && typeof data.cookies === "object") {
+				controller.cookieJar.clear();
+				controller.cookieJar.load(JSON.stringify(data.cookies));
+				await controller.persistCookies();
+			}
+
+			syncInputsFromStore();
+			this.status = "Settings imported and applied.";
+		} catch (error) {
+			this.status = "";
+			this.error =
+				error instanceof Error ? error.message : "Failed to import settings.";
+		}
+	};
+
 	return (
 		<div class="settings-panel">
 			<div class="settings-header">
@@ -103,7 +217,7 @@ const SettingsView: Component<
 						this.wispUrlInput = (e.target as HTMLInputElement).value;
 					}}
 				/>
-				<span class="hint">Example: ws://musical-fiesta-x5467r5xgj74c9p7g-4141.app.github.dev:4142/</span>
+				<span class="hint">Example: ws://symmetrical-orbit-7vgw494v5jvwf9xg-4141.app.github.dev:4142/</span>
 			</label>
 
 			<label class="field">
@@ -173,6 +287,45 @@ const SettingsView: Component<
 				>
 					Revert Inputs
 				</button>
+			</div>
+
+			<div class="settings-header import-header">
+				<h2>Import / Export</h2>
+				<p>
+					Export settings, flags, and the cookie jar as JSON for
+					reproducible debugging, or restore them from a previous export.
+				</p>
+			</div>
+
+			<div class="actions">
+				<button type="button" class="primary" on:click={exportState}>
+					Export JSON
+				</button>
+				<button
+					type="button"
+					on:click={() => {
+						const input = document.getElementById(
+							"settings-import-file"
+						) as HTMLInputElement | null;
+						input?.click();
+					}}
+				>
+					Import JSON
+				</button>
+				<input
+					id="settings-import-file"
+					type="file"
+					accept="application/json,.json"
+					style="display:none"
+					on:change={async (e: Event) => {
+						const input = e.target as HTMLInputElement;
+						const file = input.files?.[0];
+						if (file) {
+							await importState(file);
+						}
+						input.value = "";
+					}}
+				/>
 			</div>
 
 			{use(this.error).map((error) =>

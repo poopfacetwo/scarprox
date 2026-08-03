@@ -1,5 +1,6 @@
 import { ScramjetClient } from "@client/index";
 import { Object_defineProperty } from "@/shared/snapshot";
+import { frameNamespace } from "@/shared/framenamespace";
 
 export default function (client: ScramjetClient) {
 	client.Proxy("StorageManager.prototype.getDirectory", {
@@ -9,7 +10,9 @@ export default function (client: ScramjetClient) {
 				(async () => {
 					const root = await rootPromise;
 					const directory = await root.getDirectoryHandle(
-						`${client.url.origin.replace(/\/|\s|\./g, "-")}`,
+						`${client.url.origin.replace(/\/|\s|\./g, "-")}@${frameNamespace(
+							client
+						)}`,
 						{
 							create: true,
 						}

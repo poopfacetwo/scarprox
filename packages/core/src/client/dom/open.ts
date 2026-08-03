@@ -10,6 +10,16 @@ export default function (client: ScramjetClient) {
 				const url = String(ctx.args[0]);
 				// blank also opens an about:blank window
 				if (url !== "") {
+					if (client.flagEnabled("blockDataUrls")) {
+						const scheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.exec(url)?.[0].toLowerCase();
+						// data: and javascript: URLs are a classic smuggling
+						// vector (the "browser in a browser" is actually just a
+						// data: document) — refuse to open them when the
+						// security posture blocks them.
+						if (scheme === "data:" || scheme === "javascript:") {
+							return ctx.return(null);
+						}
+					}
 					// note that null or anything else will *not* open an about:blank window
 					ctx.args[0] = client.rewriteUrl(url);
 				}
