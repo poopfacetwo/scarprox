@@ -11,8 +11,10 @@ export * from "./cookie";
 export * from "./headers";
 export * from "./htmlRules";
 export * from "./mime";
+export * from "./media";
 export * from "./rewriters";
 export * from "./security";
+export * from "./semantic";
 
 export function flagEnabled(
 	flag: keyof ScramjetFlags,
@@ -36,7 +38,9 @@ export function flagEnabled(
 		flag === "blockDataUrls" ||
 		flag === "spoofHardware" ||
 		flag === "spoofFingerprint" ||
-		flag === "spoofBehavior"
+		flag === "spoofBehavior" ||
+		flag === "spoofWebGpu" ||
+		flag === "spoofCodecs"
 	) {
 		return securityFlagEnabled(flag, context.config, url);
 	}

@@ -1,5 +1,6 @@
 import { ScramjetClient } from "@client/index";
 import { profileByName, type BrowserProfile } from "@/fetch/clienthints";
+import { hashString, mulberry32, seededPick } from "@client/helpers";
 
 // Anti-detection / fingerprint randomization.
 //
@@ -20,25 +21,6 @@ import { profileByName, type BrowserProfile } from "@/fetch/clienthints";
 //
 // All noise is seeded per session (frame id + page url) so it is stable
 // within a session but different across sessions and across devices.
-
-function hashString(str: string): number {
-	let h = 5381;
-	for (let i = 0; i < str.length; i++) {
-		h = ((h << 5) + h + str.charCodeAt(i)) | 0;
-	}
-	return h >>> 0;
-}
-
-/** mulberry32: tiny deterministic PRNG, good enough for noise. */
-function mulberry32(seed: number): () => number {
-	let s = seed;
-	return function () {
-		s = (s + 0x6d2b79f5) | 0;
-		let t = Math.imul(s ^ (s >>> 15), 1 | s);
-		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-}
 
 /** Sample a few bytes of a pixel buffer to derive a content-stable seed. */
 function sampleHash(bytes: ArrayLike<number>): number {
@@ -121,10 +103,15 @@ export function enabled(client: ScramjetClient): boolean {
 }
 
 export default function (client: ScramjetClient) {
+	// A configured fingerprintSeed pins the whole identity (Personas /
+	// Workspaces): the same seed reproduces the exact same spoofed surfaces
+	// across reloads, tabs and devices. Without one we fall back to the
+	// historical per-frame + per-page randomization.
+	const configuredSeed = client.config.fingerprintSeed;
 	const frameName = client.descriptors.get("window.name", client.global);
-	const sessionSeed = hashString(
-		String(frameName || "") + "|" + client.url.href
-	);
+	const sessionSeed = configuredSeed
+		? hashString(configuredSeed)
+		: hashString(String(frameName || "") + "|" + client.url.href);
 	const sessionRng = mulberry32(sessionSeed);
 
 	// When a Browser Profile is configured, the fingerprint surfaces below are
@@ -137,12 +124,10 @@ export default function (client: ScramjetClient) {
 	const webglVendor = configuredProfile?.webglVendor ?? "WebKit";
 	const webglRenderer =
 		configuredProfile?.webglRenderer ??
-		SPOOFED_WEBGL_STRINGS[
-			Math.floor(sessionRng() * SPOOFED_WEBGL_STRINGS.length)
-		];
+		seededPick(sessionRng, SPOOFED_WEBGL_STRINGS);
 	const targetZone =
 		configuredProfile?.timezone ??
-		TARGET_TIMEZONES[Math.floor(sessionRng() * TARGET_TIMEZONES.length)];
+		seededPick(sessionRng, TARGET_TIMEZONES);
 
 	// --- canvas -----------------------------------------------------------
 

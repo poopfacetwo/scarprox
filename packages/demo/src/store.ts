@@ -1,6 +1,13 @@
 import { createStore } from "dreamland/core";
+import type { MediaFilterPreset } from "@mercuryworkshop/scramjet";
 
-export type AvailableTransports = "libcurl" | "epoxy" | "auto";
+export type AvailableTransports =
+	| "libcurl"
+	| "epoxy"
+	| "auto"
+	| "webtransport"
+	| "impersonate-wasm"
+	| "webrtc-bridge";
 
 export const AVAILABLE_TRANSPORTS: ReadonlyArray<{
 	value: AvailableTransports;
@@ -9,6 +16,9 @@ export const AVAILABLE_TRANSPORTS: ReadonlyArray<{
 	{ value: "libcurl", label: "Libcurl" },
 	{ value: "epoxy", label: "Epoxy" },
 	{ value: "auto", label: "Auto (self-healing)" },
+	{ value: "webtransport", label: "WebTransport (QUIC)" },
+	{ value: "impersonate-wasm", label: "Impersonate (BoringSSL)" },
+	{ value: "webrtc-bridge", label: "WebRTC bridge (P2P)" },
 ];
 const DEFAULT_WISP_URL = import.meta.env.VITE_WISP_URL;
 const DEFAULT_TRANSPORT: AvailableTransports = "libcurl";
@@ -75,6 +85,26 @@ export function allGroqKeys(): string[] {
 	);
 	return keys;
 }
+
+/**
+ * Real-Time Media Deepfakes — active filter preset. The page hook in the
+ * proxied frames reads this over the `$scramjet$media$filter` channel at
+ * getUserMedia time and applies it per-frame to every captured track.
+ * "off" = no interception even though the flag may be on.
+ */
+export type MediaSettings = {
+	preset: MediaFilterPreset;
+	audioGain: number;
+};
+
+export const mediaSettingsStore = createStore<MediaSettings>(
+	{ preset: "off", audioGain: 1 },
+	{
+		ident: "scramjet-demo-media-settings",
+		backing: "localstorage",
+		autosave: "auto",
+	}
+);
 
 /**
  * Active Browser Profile. Empty string = no profile (per-session randomized

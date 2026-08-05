@@ -26,6 +26,7 @@ import {
 	worstFetchSite,
 } from "./headers";
 import { _URL } from "@/shared/snapshot";
+import { maybeInterceptApiResponse } from "./api-mapper";
 
 export async function doHandleFetch(
 	handler: ScramjetFetchHandler,
@@ -179,63 +180,28 @@ export async function doHandleFetch(
 
 	await Tap.dispatch(handler.hooks.fetch.response, respcontext, respprops);
 
-	return respprops.response;
-}
-
-export async function doNetworkFetch(
-	handler: ScramjetFetchHandler,
-	request: ScramjetFetchRequest,
-	parsed: ScramjetFetchParsed,
-	newheaders: ScramjetHeaders
-): Promise<BareResponse> {
-	const init = {
-		body: request.body,
-		headers: newheaders.toRawHeaders(),
-		method: request.method,
-		redirect: "manual",
-	} as BareRequestInit;
-
-	const reqcontext: typeof handler.hooks.fetch.request.context = {
-		client: handler.client,
-		request,
-		parsed,
-	};
-	const reqprops: typeof handler.hooks.fetch.request.props = {
-		init,
-		url: parsed.url,
-	};
-	await Tap.dispatch(handler.hooks.fetch.request, reqcontext, reqprops);
-	let earlyResponse: BareResponse;
-
-	if (reqprops.earlyResponse) {
-		const resp = reqprops.earlyResponse;
-		if ("rawHeaders" in resp) {
-			// it's a bare response
-			earlyResponse = resp;
-		} else {
-			// it's a native response, convert it
-			earlyResponse = BareResponse.fromNativeResponse(resp);
-		}
-	} else {
-		earlyResponse = await handler.client.fetch(reqprops.url, reqprops.init);
+	// Apply semantic UI interception before returning the response
+	if (handler.context.config.flags.semanticUI) {
+		const intercepted = await maybeInterceptApiResponse(
+			handler,
+			parsed,
+			respprops.response
+		);
+		if (intercepted) {
+				const h = new ScramjetHeaders();
+				for (const [k, v] of Object.entries(intercepted.headers)) {
+					h.set(k, v);
+				}
+				return {
+					body: "",
+					headers: h,
+					status: intercepted.status,
+					statusText: intercepted.statusText,
+				};
+			}
 	}
 
-	const prerespcontext: typeof handler.hooks.fetch.preresponse.context = {
-		request,
-		parsed,
-	};
-
-	const prerespprops: typeof handler.hooks.fetch.preresponse.props = {
-		response: earlyResponse,
-	};
-
-	await Tap.dispatch(
-		handler.hooks.fetch.preresponse,
-		prerespcontext,
-		prerespprops
-	);
-
-	return prerespprops.response;
+	return respprops.response;
 }
 
 function isBlobOrDataUrl(url: _URL): boolean {

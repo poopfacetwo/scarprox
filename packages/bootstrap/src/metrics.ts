@@ -22,6 +22,8 @@ export const metrics = {
 		sw: 0,
 		init: 0,
 		file: 0,
+		impersonate: 0,
+		http3: 0,
 		other: 0,
 	},
 	wispConnectionsTotal: 0,

@@ -1,3 +1,5 @@
+// /workspaces/Flopy/packages/bootstrap/src/client.ts
+
 import { loadScript, registerSw } from "./clientcommon";
 import { BootstrapOptions, wispUrlWithToken } from "./common";
 import type { ProxyTransport } from "@mercuryworkshop/proxy-transports";

@@ -16,11 +16,21 @@ import {
 	SCRAMJET_PACKAGE_NAME,
 	SCRAMJET_UTILS_PACKAGE_NAME,
 	SCRAMJET_UTILS_PINNED_MAJOR_VERSION,
-	BootstrapOptions,
+	type BootstrapOptions,
 	wispTokenMatches,
-} from "./common";
-import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./proxy-pool";
+} from "./common.ts";
+import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./proxy-pool.ts";
 import { metrics, handleMetricsRequest } from "./metrics.ts";
+import { handleImpersonateRoutes } from "./impersonate-api.ts";
+import {
+	serveHttp3Manifest,
+	applyHttp3Headers,
+} from "./webtransport.ts";
+import {
+	createSignalRelay,
+	handleSignalUpgrade,
+	handleSignalInfo,
+} from "./signal.ts";
 
 const bootstrapRoot = import.meta.dirname;
 
@@ -30,6 +40,7 @@ type ServerBootstrapOptions = BootstrapOptions & {
 
 let config: ServerBootstrapOptions;
 let proxyFactory: ProxySocketFactory | null = null;
+const signalRelay = createSignalRelay();
 
 async function sendFile(
 	res: http.ServerResponse,
@@ -49,10 +60,18 @@ function routeRequest(
 ): boolean {
 	if (!req.url) return false;
 
+	applyHttp3Headers(res);
+
 	if (req.url === "/metrics") {
 		metrics.requests.other++;
 		return handleMetricsRequest(req, res);
 	}
+
+	if (handleSignalInfo(req, res)) return;
+
+	if (serveHttp3Manifest(req, res)) return true;
+
+	if (handleImpersonateRoutes(req, res)) return true;
 
 	if (req.url === config.swPath) {
 		metrics.requests.sw++;
@@ -115,6 +134,14 @@ function routeUpgrade(
 	head: Buffer
 ): boolean {
 	if (!req.url) return false;
+	// WebRTC signaling for the P2P swarm; consumes its own upgrade paths.
+	if (
+		handleSignalUpgrade(signalRelay, req, socket, head, (url) =>
+			config.wispToken ? wispTokenMatches(url, config.wispToken) : true
+		)
+	) {
+		return true;
+	}
 	if (!req.url.startsWith("/wisp/")) return false;
 	if (!wispTokenMatches(req.url, config.wispToken)) {
 		socket.write(
@@ -285,6 +312,18 @@ export async function bootstrap(
 		);
 		await unpack(libcurlMeta.dist.tarball, "libcurl-transport");
 		console.log(`Using libcurl Transport version: ${libcurlMeta.version}`);
+	} else if (config.transport === "webtransport") {
+		console.log(
+			"Using WebTransport (QUIC) — requires a QUIC-terminating front end (Cloudflare/NGINX-quiche/Caddy)."
+		);
+	} else if (config.transport === "impersonate-wasm") {
+		console.log(
+			"Using Impersonate (BoringSSL curl) WASM — the WASM bundle must be served from the client."
+		);
+	} else if (config.transport === "auto" || config.transport === "bare") {
+		console.log(
+			`Using ${config.transport} transport — client will auto-probe or use bare TCP.`
+		);
 	} else {
 		throw new Error(`Unknown transport option: ${config.transport}`);
 	}

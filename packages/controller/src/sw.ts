@@ -1,3 +1,5 @@
+// sw.ts
+
 /// <reference lib="WebWorker" />
 /// <reference types="@types/serviceworker" />
 import { RpcHelper } from "@mercuryworkshop/rpc";
@@ -587,8 +589,6 @@ addEventListener("message", (e) => {
 // `$controller$setBlocklist` and ships with a minimal default.
 // ---------------------------------------------------------------------------
 let blocklistPatterns: string[] = [
-	// minimal default tracker/ad hosts (suffix match, e.g. "doubleclick.net"
-	// also matches "ad.doubleclick.net")
 	"doubleclick.net",
 	"googlesyndication.com",
 	"googleadservices.com",
@@ -758,18 +758,19 @@ async function forwardDownload(
 	const clients = await self.clients.matchAll();
 	const post = (data: unknown, transfer?: Transferable[]) => {
 		for (let i = 0; i < clients.length; i++) {
-			// postMessage detaches every ArrayBuffer in the transfer list, so
-			// a shared chunk can only be transferred to ONE client; everyone
-			// else gets a private copy (structured clone would be slow for
-			// multi-MB chunks, so copy the buffer explicitly instead).
-			const transferForThisClient =
-				transfer && i > 0
-					? transfer.map((t) =>
-							t instanceof ArrayBuffer
-								? (t as ArrayBuffer).slice(0)
-								: t
-						)
-					: transfer;
+			let transferForThisClient = transfer;
+			if (transfer) {
+				if (i < clients.length - 1) {
+					// Clone the buffer for all clients except the last one,
+					// because postMessage will detach the original buffer.
+					transferForThisClient = transfer.map((t) =>
+						t instanceof ArrayBuffer ? (t as ArrayBuffer).slice(0) : t
+					);
+				} else {
+					// Last client gets the original buffer (it will be detached, but we don't need it anymore)
+					transferForThisClient = transfer;
+				}
+			}
 			clients[i].postMessage(data, transferForThisClient ?? []);
 		}
 	};
@@ -985,6 +986,19 @@ export function shouldRoute(event: FetchEvent): boolean {
 export async function route(event: FetchEvent): Promise<Response> {
 	const started = performance.now();
 	const request = event.request;
+	let bufferedBody: ArrayBuffer | null = null;
+	if (request.body && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+		try {
+			bufferedBody = await request.clone().arrayBuffer();
+		} catch (e) {
+			// Fallback if clone fails (e.g. body already used)
+			try {
+				bufferedBody = await request.arrayBuffer();
+			} catch (e2) {
+				console.warn("Failed to buffer request body:", e2);
+			}
+		}
+	}
 	try {
 		const url = new URL(request.url);
 		const tab = tabs.find((tab) => url.pathname.startsWith(tab.prefix))!;
@@ -1031,10 +1045,16 @@ export async function route(event: FetchEvent): Promise<Response> {
 		await tab.acquireSlot(isNavigation);
 		tab.inFlight++;
 
-		const rawheaders: RawHeaders = [...request.headers];
+				const rawheaders: RawHeaders = [...request.headers];
 
 		let response: TransferResponse;
 		try {
+			// Build the transfer list for the safely buffered ArrayBuffer
+			let transferList: Transferable[] | undefined = undefined;
+			if (bufferedBody) {
+				transferList = [bufferedBody];
+			}
+
 			response = await withTimeout(
 				tab.rpc.call(
 					"request",
@@ -1045,18 +1065,14 @@ export async function route(event: FetchEvent): Promise<Response> {
 						mode: request.mode,
 						referrer: request.referrer,
 						method: request.method,
-						body: request.body,
+						body: bufferedBody, // 🔥 Use the safely buffered ArrayBuffer
 						cache: request.cache,
 						forceCrossOriginIsolated: false,
 						initialHeaders: rawheaders,
 						rawClientUrl: client ? client.url : undefined,
 						clientId: event.clientId || event.resultingClientId,
 					},
-					request.body instanceof ReadableStream ||
-						// @ts-expect-error the types for fetchevent are messed up
-						request.body instanceof ArrayBuffer
-						? [request.body]
-						: undefined
+					transferList // 🔥 Transfer the ArrayBuffer
 				),
 				RPC_TIMEOUT_MS
 			);
@@ -1125,6 +1141,15 @@ addEventListener("install", () => {
 
 addEventListener("activate", (event: ExtendableEvent) => {
 	event.waitUntil(clients.claim());
+});
+
+addEventListener("fetch", (e: FetchEvent) => {
+	e.waitUntil(
+		(async () => {
+			if (!shouldRoute(e)) return;
+			return await route(e);
+		})()
+	);
 });
 
 // the only way to know if a service worker has suddenly died is if this code runs again

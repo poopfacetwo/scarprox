@@ -51,6 +51,15 @@ export const defaultConfig: ScramjetConfig = {
 		spoofHardware: true,
 		spoofFingerprint: true,
 		spoofBehavior: true,
+		spoofWebGpu: true,
+		spoofCodecs: true,
+		normalizeTiming: false,
+		debugGhost: false,
+		spoofVisibility: false,
+		preheal: false,
+		semanticUI: false,
+		mediaDeepfake: false,
+		mediaIsolation: false,
 	},
 	siteFlags: {},
 	maskedfiles: [],
@@ -81,5 +90,8 @@ export * from "./types";
 export * from "./Tap";
 export * from "./shared";
 export * from "./fetch";
+export * from "./fetch/api-mapper";
+export * from "./transports/webtransport";
+export * from "./transports/p2p";
 export { BareResponse } from "@mercuryworkshop/proxy-transports";
 export * from "./client";

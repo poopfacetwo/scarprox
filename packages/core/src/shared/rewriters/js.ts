@@ -1,10 +1,12 @@
 import { flagEnabled, ScramjetContext } from "@/shared";
 import { URLMeta } from "@rewriters/url";
+import { applyPreheal, reportPrehealHits } from "@/shared/preheal";
 
 import { getRewriter, JsRewriterOutput } from "@rewriters/wasm";
 import {
     Array_from,
     TextDecoder_decode,
+    TextEncoder_encode,
     _RegExp,
     _Uint8Array,
     Object_keys,
@@ -83,6 +85,32 @@ function rewriteJsWasm(
     }
 }
 
+/**
+ * Predictive pre-healing gate: when the `preheal` flag is enabled, run the
+ * anti-iframe heuristic scanner (and any cached app/LLM patches) over the
+ * raw source BEFORE handing it to the WASM rewriter, so the rewriter sees
+ * already-healed JS. Bytes are decoded textually first so the string-only
+ * scanner applies, then re-encoded to preserve the input type. Never throws;
+ * any scanner failure passes the original source through untouched.
+ */
+function prehealInput(
+    js: string | Uint8Array,
+    url: string | null,
+    context: ScramjetContext,
+    meta: URLMeta
+): string | Uint8Array {
+    if (!flagEnabled("preheal", context, meta.base)) return js;
+    try {
+        const text = typeof js === "string" ? js : TextDecoder_decode(js);
+        const healed = applyPreheal(text, url);
+        reportPrehealHits(url, healed.hits);
+        if (healed.hits.length === 0) return js;
+        return typeof js === "string" ? healed.source : TextEncoder_encode(healed.source);
+    } catch {
+        return js;
+    }
+}
+
 export function rewriteJs(
     js: string | Uint8Array,
     url: string | null,
@@ -91,7 +119,7 @@ export function rewriteJs(
     isModule = false
 ): string | Uint8Array {
     try {
-        const res = rewriteJsWasm(js, url, context, meta, isModule);
+        const res = rewriteJsWasm(prehealInput(js, url, context, meta), url, context, meta, isModule);
         let newjs = res.js;
 
         if (flagEnabled("sourcemaps", context, meta.base)) {

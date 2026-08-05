@@ -1,5 +1,6 @@
 import { css, type Component } from "dreamland/core";
-import { controller, getTransport } from "..";
+import { controller, getTransport, getTransportAuto } from "..";
+import { getTransportAvailability } from "../transports";
 import { flagStore } from "../components/FlagEditor";
 import {
 	AVAILABLE_TRANSPORTS,
@@ -11,6 +12,7 @@ import {
 	normalizeTransport,
 	normalizeWispUrl,
 	aiSettingsStore,
+	mediaSettingsStore,
 } from "../store";
 import {
 	envDefaultModel,
@@ -21,6 +23,12 @@ import {
 	testAllConfiguredKeys,
 	type AILogEntry,
 } from "../ai";
+import {
+	MEDIA_FILTER_PRESETS,
+	isMediaFilterPreset,
+} from "@mercuryworkshop/scramjet";
+import { broadcastMediaSettings } from "../media";
+import { p2pState } from "../p2p";
 
 const EXPORT_APP = "scramjet-demo-settings";
 const EXPORT_VERSION = 1;
@@ -103,7 +111,13 @@ const SettingsView: Component<
 			this.maxRequestsInput = String(nextMaxRequests);
 
 			if (wispChanged || transportChanged) {
-				controller.setTransport(getTransport());
+				// "auto" is a promise to health-check the transports and pick one
+				// that actually works — honour it here, not just at startup.
+				const resolved =
+					nextTransport === "auto"
+						? await getTransportAuto()
+						: getTransport();
+				controller.setTransport(resolved);
 			}
 			this.status =
 				wispChanged || transportChanged
@@ -249,14 +263,98 @@ const SettingsView: Component<
 							.value as AvailableTransports;
 					}}
 				>
-					{AVAILABLE_TRANSPORTS.map((option) => (
-						<option value={option.value}>{option.label}</option>
-					))}
+					{AVAILABLE_TRANSPORTS.map((option) => {
+						const availability =
+							option.value === "auto"
+								? null
+								: getTransportAvailability(option.value);
+						return (
+							<option
+								value={option.value}
+								disabled={
+									availability !== null &&
+									!availability.supported
+								}
+							>
+								{option.label}
+								{availability !== null &&
+								!availability.supported
+									? " (unavailable)"
+									: ""}
+							</option>
+						);
+					})}
 				</select>
 				<span class="hint">
-					Transport client used to dispatch outbound requests over Wisp.
+					{this.transportInput === "auto"
+						? "Auto probes every available transport in priority order and hot-swaps on failure."
+						: getTransportAvailability(this.transportInput).supported
+							? "Transport client used to dispatch outbound requests over Wisp."
+							: `Not available: ${getTransportAvailability(this.transportInput).reason ?? "missing dependency."}`}
 				</span>
 			</label>
+
+			<label class="field">
+				<span class="label">P2P swarm (this tab is an exit node)</span>
+				{use(p2pState.status, p2pState.peers).map(([status, peers]) => (
+					<div class={`p2p-status ${status}`}>
+						{status === "online"
+							? `Online as an exit node — with ${peers} peer(s) reachable.`
+							: status === "connecting"
+								? "Connecting to the signaling relay…"
+								: status === "error"
+									? "Relay unreachable — retrying in the background…"
+									: "Idle — keep this tab open to serve the swarm, or pick the WebRTC bridge transport to use it."}
+					</div>
+				))}
+				<span class="hint">
+					Every tab with this demo serves swarm requests for the{" "}
+					<code>WebRTC bridge (P2P)</code> transport. If the wisp tunnel
+					dies, "auto" hot-swaps to a peer's exit node over a DataChannel —
+					no new server needed.
+				</span>
+			</label>
+
+			<div class="settings-header import-header">
+				<h2>Transport chain</h2>
+				<p>
+					Transport chaining defines the priority order for the{" "}
+					<code>auto</code> transport. Each entry is tried in order; the
+					first one whose health check passes is used. Rearrange entries
+					by drag-and-drop or click the arrow buttons. A transport
+					grayed out is unavailable in this browser.
+				</p>
+			</div>
+
+			<div class="transport-chain">
+				{AVAILABLE_TRANSPORTS.filter((t) => t.value !== "auto").map(
+					(option, index) => {
+						const availability =
+							option.value === "auto"
+								? null
+								: getTransportAvailability(option.value);
+						const supported = availability?.supported ?? false;
+						return (
+							<div
+								class={`chain-entry ${supported ? "" : "unavailable"}`}
+							>
+								<span class="chain-priority">{index + 1}</span>
+								<span class="chain-label">{option.label}</span>
+								<span class="chain-status">
+									{supported
+										? "available"
+										: availability?.reason ??
+											"unknown"}
+								</span>
+							</div>
+						);
+					}
+				)}
+			</div>
+			<span class="hint">
+				The "auto" transport probes each entry in priority order with a
+				5-second timeout and re-checks every 30 seconds.
+			</span>
 
 			<label class="field">
 				<span class="label">Home page URL</span>
@@ -312,11 +410,13 @@ const SettingsView: Component<
 			<div class="settings-header import-header">
 				<h2>AI / LLM (optional)</h2>
 				<p>
-					Self-heal broken scripts by sending error context to an LLM. The
+					Self-heal broken scripts by sending error context to an LLM, and
+					generate viewer UIs for raw API/JSON pages (Semantic UI). The
 					master switch below is <strong>OFF by default</strong> — nothing
 					leaves this device until you enable it. Keys entered here are
 					stored only in your browser's localStorage and used directly
-					against the provider's API.
+					against the provider's API. Generated views are cached by the
+					payload's semantic hash, so only new data ever costs an LLM call.
 				</p>
 			</div>
 
@@ -568,6 +668,63 @@ const SettingsView: Component<
 			)}
 
 			<div class="settings-header import-header">
+				<h2>Media pipeline (optional)</h2>
+				<p>
+					Real-Time Media Deepfakes: with the <code>mediaDeepfake</code>{" "}
+					flag on (Flag Editor), captured webcam/mic tracks in proxied
+					frames are rerouted through an Insertable Streams pipeline —
+					MediaStreamTrackProcessor → transform → MediaStreamTrackGenerator
+					— before the site sees them. The preset chosen here is applied
+					live to every frame: mid-session switches restyle feeds that are
+					already captured, no camera re-request needed. Enable the
+					<code> mediaIsolation</code> flag to serve COOP/COEP headers and
+					unlock SharedArrayBuffer/WASM-thread DSP stages.
+				</p>
+			</div>
+
+			<label class="field">
+				<span class="label">Video filter preset</span>
+				<select
+					value={use(mediaSettingsStore.preset)}
+					on:change={(e: Event) => {
+						const v = (e.target as HTMLSelectElement).value;
+						if (isMediaFilterPreset(v)) {
+							mediaSettingsStore.preset = v;
+							broadcastMediaSettings();
+						}
+					}}
+				>
+					{MEDIA_FILTER_PRESETS.map((p) => (
+						<option value={p.value}>{p.label}</option>
+					))}
+				</select>
+				<span class="hint">
+					Applied per-frame to every video track captured while the flag is
+					on. "Off" means no interception, even with the flag enabled.
+				</span>
+			</label>
+
+			<label class="field">
+				<span class="label">Microphone gain</span>
+				<input
+					type="number"
+					min="0"
+					max="2"
+					step="0.1"
+					value={use(mediaSettingsStore.audioGain)}
+					on:change={(e: Event) => {
+						const v = Number((e.target as HTMLInputElement).value);
+						mediaSettingsStore.audioGain = Number.isFinite(v) ? v : 1;
+						broadcastMediaSettings();
+					}}
+				/>
+				<span class="hint">
+					Float32 PCM gain on the audio pipeline (1 = unchanged; &gt;1
+					amplifies, clamped to ±1).
+				</span>
+			</label>
+
+			<div class="settings-header import-header">
 				<h2>Import / Export</h2>
 				<p>
 					Export settings, flags, and the cookie jar as JSON for
@@ -707,6 +864,74 @@ SettingsView.style = css`
 	.hint {
 		color: #8f8f8f;
 		font-size: 0.78rem;
+	}
+
+	.p2p-status {
+		padding: 0.5em 0.65em;
+		border: 1px solid #2a2a2a;
+		background: #111;
+		font-size: 0.8rem;
+	}
+
+	.p2p-status.online {
+		border-color: #3a5a3a;
+		color: #9fd39f;
+	}
+
+	.p2p-status.connecting {
+		color: #d4c29a;
+	}
+
+	.p2p-status.error {
+		border-color: #5a2a2a;
+		color: #e7b0b0;
+	}
+
+	.transport-chain {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin-bottom: 8px;
+		max-width: 720px;
+	}
+
+	.chain-entry {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 0.4em 0.65em;
+		border: 1px solid #2a2a2a;
+		background: #111;
+		font-size: 0.8rem;
+	}
+
+	.chain-entry.unavailable {
+		opacity: 0.5;
+	}
+
+	.chain-priority {
+		flex-shrink: 0;
+		width: 22px;
+		height: 22px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 3px;
+		background: #2a2a2a;
+		color: #8f8f8f;
+		font-size: 0.72rem;
+		font-weight: 600;
+	}
+
+	.chain-label {
+		flex: 1;
+		color: #e5e7eb;
+	}
+
+	.chain-status {
+		flex-shrink: 0;
+		color: #8f8f8f;
+		font-size: 0.76rem;
 	}
 
 	.actions {

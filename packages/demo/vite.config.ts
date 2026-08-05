@@ -48,4 +48,25 @@ export default {
 			}
 		}),
 	],
+	// The demo page and the bootstrap/wisp server run on different origins in
+	// dev (:4141 vs :4142). The "Network Boss" panel and HTTP/3 check fetch()
+	// these paths relative to the page origin — proxy them onto the bootstrap
+	// server so the requests actually resolve instead of hitting Vite's SPA
+	// fallback (which serves HTML and breaks JSON.parse).
+	server: {
+		proxy: {
+			"/impersonate": {
+				target: `http://localhost:${process.env.WISP_PORT || 4142}`,
+				changeOrigin: true,
+			},
+			"/metrics": {
+				target: `http://localhost:${process.env.WISP_PORT || 4142}`,
+				changeOrigin: true,
+			},
+			"/.well-known": {
+				target: `http://localhost:${process.env.WISP_PORT || 4142}`,
+				changeOrigin: true,
+			},
+		},
+	},
 };

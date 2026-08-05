@@ -57,7 +57,7 @@ export function envDefaultModel(): string {
 	return typeof m === "string" ? m.trim() : "";
 }
 
-const DEFAULT_MODELS: Record<AiSettings["provider"], string> = {
+export const DEFAULT_MODELS: Record<AiSettings["provider"], string> = {
 	groq: "llama-3.3-70b-versatile",
 	openrouter: "meta-llama/llama-3.3-70b-instruct",
 };
@@ -91,12 +91,12 @@ export function allKeys(settings: AiSettings): string[] {
 }
 
 /** True when the provider told us this key is bad / exhausted — rotate away. */
-function shouldRotate(status: number): boolean {
+export function shouldRotate(status: number): boolean {
 	return status === 401 || status === 403 || status === 429 || status >= 500;
 }
 
 /** Typed provider error so the rotation loop can tell status codes apart. */
-class ProviderError extends Error {
+export class ProviderError extends Error {
 	status: number;
 	constructor(status: number, message: string) {
 		super(message);
@@ -145,7 +145,7 @@ export function extractCode(reply: string): string {
 	return code;
 }
 
-async function callProvider(
+export async function callProvider(
 	provider: AiSettings["provider"],
 	model: string,
 	apiKey: string,
@@ -283,7 +283,7 @@ export function subscribeAILog(fn: (log: AILogEntry[]) => void): () => void {
 	return () => logSubscribers.delete(fn);
 }
 
-function pushLog(entry: Omit<AILogEntry, "id" | "time">) {
+export function pushLog(entry: Omit<AILogEntry, "id" | "time">) {
 	aiLog = [...aiLog, { ...entry, id: Math.random().toString(36).slice(2), time: Date.now() }];
 	if (aiLog.length > MAX_LOG_ENTRIES) {
 		aiLog = aiLog.slice(aiLog.length - MAX_LOG_ENTRIES);

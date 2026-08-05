@@ -1,0 +1,19 @@
+{
+	"compilerOptions": {
+		"target": "esnext",
+		"module": "esnext",
+		"rootDir": "./src",
+		"moduleResolution": "Bundler",
+		"skipLibCheck": true,
+		"declaration": true,
+		"declarationDir": "./dist/types",
+		"outDir": "./dist/types",
+		"emitDeclarationOnly": true,
+		"removeComments": false,
+		"paths": {
+			"@/*": ["./src/*"]
+		}
+	},
+	"include": ["src"],
+	"exclude": ["node_modules"]
+}

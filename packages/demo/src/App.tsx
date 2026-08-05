@@ -7,20 +7,25 @@ import RequestViewer from "./pages/RequestViewer";
 import PlaygroundView from "./pages/Playground";
 import SettingsView from "./pages/SettingsPage";
 import PerformanceView from "./pages/PerformanceView";
+import PersonasView from "./pages/PersonasPage";
+import ImpersonateView from "./pages/ImpersonateView";
+import GhostPage from "./pages/GhostPage";
 import { Omnibox, bookmarkHostname, bookmarkIconPointer, browserState, closeTab, focusOmnibox, loadBookmarkIcon, navigateTab, newTab, openBrowserTab, toggleBookmark } from "./pages/BrowserView";
 import { requestsState } from "./pages/RequestViewer";
 import { demoSettingsStore } from "./store";
+import { initPersonaStore } from "./persona";
 
 const App: Component<
 	{},
 	{},
 	{
-		activeTab: "browser" | "requests" | "playground" | "settings" | "perf";
+		activeTab: "browser" | "requests" | "playground" | "settings" | "perf" | "personas" | "network" | "ghost";
 	}
 > = function (cx) {
 	this.activeTab ??= "browser";
 
 	cx.mount = () => {
+		initPersonaStore();
 		addEventListener("keydown", (e: KeyboardEvent) => {
 			if (!(e.ctrlKey || e.metaKey)) return;
 			const key = e.key.toLowerCase();
@@ -108,6 +113,36 @@ const App: Component<
 						}}
 					>
 						Performance
+					</button>
+					<button
+						class={use(this.activeTab).map(
+							(tab) => `tab-button ${tab === "personas" ? "active" : ""}`
+						)}
+						on:click={() => {
+							this.activeTab = "personas";
+						}}
+					>
+						Personas
+					</button>
+					<button
+						class={use(this.activeTab).map(
+							(tab) => `tab-button ${tab === "network" ? "active" : ""}`
+						)}
+						on:click={() => {
+							this.activeTab = "network";
+						}}
+					>
+						Network
+					</button>
+					<button
+						class={use(this.activeTab).map(
+							(tab) => `tab-button ${tab === "ghost" ? "active" : ""}`
+						)}
+						on:click={() => {
+							this.activeTab = "ghost";
+						}}
+					>
+						Ghost
 					</button>
 					<Omnibox />
 				</div>
@@ -233,6 +268,30 @@ const App: Component<
 					active={use(this.activeTab).map((tab) => tab === "perf")}
 				/>
 			</div>
+			<div
+				class={use(this.activeTab).map(
+					(tab) =>
+						`tab-panel personas-tab ${tab === "personas" ? "active" : ""}`
+				)}
+			>
+				<PersonasView />
+			</div>
+			<div
+				class={use(this.activeTab).map(
+					(tab) =>
+						`tab-panel network-tab ${tab === "network" ? "active" : ""}`
+				)}
+			>
+				<ImpersonateView />
+			</div>
+			<div
+				class={use(this.activeTab).map(
+					(tab) =>
+						`tab-panel ghost-tab ${tab === "ghost" ? "active" : ""}`
+				)}
+			>
+				<GhostPage />
+			</div>
 		</div>
 	);
 };
@@ -283,6 +342,7 @@ App.style = css`
 		min-width: 0;
 		align-items: stretch;
 		gap: 0;
+		overflow-x: auto;
 	}
 	.tab-button {
 		border: 1px solid transparent;
@@ -538,6 +598,21 @@ App.style = css`
 		min-height: 0;
 	}
 	.perf-panel {
+		width: 100%;
+		min-width: 0;
+		min-height: 0;
+	}
+	.personas-tab {
+		width: 100%;
+		min-width: 0;
+		min-height: 0;
+	}
+	.network-tab {
+		width: 100%;
+		min-width: 0;
+		min-height: 0;
+	}
+	.ghost-tab {
 		width: 100%;
 		min-width: 0;
 		min-height: 0;

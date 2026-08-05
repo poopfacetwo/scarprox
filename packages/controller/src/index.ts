@@ -7,7 +7,9 @@ import { deepmerge } from "@fastify/deepmerge";
 import {
 	CookieJar,
 	defaultConfig as scramjetDefaultConfig,
+	flagEnabled,
 	flagsForSecurityLevel,
+	isHtmlMimeType,
 	normalizeSecurityLevel,
 	rewriteUrl,
 	ScramjetFetchHandler,
@@ -24,6 +26,7 @@ import {
 	Plugin,
 } from "@mercuryworkshop/scramjet";
 import { CONTROLLERFRAME } from "./symbols";
+import { trySemanticWrap } from "./semantic";
 import type {
 	ControllerTransportHooks,
 	FrameInitHooks,
@@ -356,17 +359,96 @@ export class Controller {
 					clientId: data.clientId,
 				});
 
-				return [
-					{
-						body: fetchresponse.body,
+				const respBody = fetchresponse.body;
+				const isStream = respBody && typeof (respBody as any).getReader === 'function';
+				let transferList: Transferable[] | undefined = undefined;
+				if (isStream || respBody instanceof ArrayBuffer) {
+					transferList = [respBody as Transferable];
+				}
+
+				const transferResponse: TransferResponse = {
+					body: respBody,
+					status: fetchresponse.status,
+					statusText: fetchresponse.statusText,
+					headers: fetchresponse.headers.toRawHeaders(),
+				};
+
+				// "Media Isolation" mode: when the `mediaIsolation` flag is on,
+				// serve document responses with COOP/COEP so proxied frames
+				// become cross-origin-isolated (SharedArrayBuffer / WASM
+				// threads for the media-deepfake DSP stage). Flag-gated because
+				// `require-corp` can break third-party subresources elsewhere
+				// that are served without CORP headers.
+				if (
+					flagEnabled(
+						"mediaIsolation",
+						frame.context,
+						new URL(data.rawUrl)
+					) &&
+					isHtmlMimeType(
+						fetchresponse.headers.get("content-type") ?? ""
+					)
+				) {
+					transferResponse.headers.push([
+						"Cross-Origin-Opener-Policy",
+						"same-origin",
+					]);
+					transferResponse.headers.push([
+						"Cross-Origin-Embedder-Policy",
+						"require-corp",
+					]);
+				}
+
+				// Semantic UI reconstruction: when the `semanticUI` flag is on
+				// and a navigation answers with an API/JSON payload, serve a
+				// generated viewer page instead of raw JSON. On any mismatch
+				// the original response flows through untouched.
+				try {
+					const semantic = await trySemanticWrap(frame.context, {
+						destination: data.destination,
+						url: data.rawUrl,
+						method: data.method,
+						contentType: fetchresponse.headers.get("content-type"),
 						status: fetchresponse.status,
 						statusText: fetchresponse.statusText,
-						headers: fetchresponse.headers.toRawHeaders(),
-					},
-					fetchresponse.body instanceof ReadableStream ||
-					fetchresponse.body instanceof ArrayBuffer
-						? [fetchresponse.body]
-						: [],
+						body: respBody,
+						extraScripts: semanticInjectScripts(frame),
+					});
+					if (semantic.wrapped) {
+						return [
+							{
+								body: semantic.result.body,
+								status: semantic.result.status,
+								statusText: semantic.result.statusText,
+								headers: semantic.result.headers,
+							},
+							[],
+						];
+					}
+					if (semantic.buffered) {
+						// Body was read non-destructively (string / ArrayBuffer)
+						// but turned out not to be an API payload: replay the
+						// original bytes instead of a liveness-cloned Response.
+						return [
+							{
+								body: semantic.buffered.text,
+								status: transferResponse.status,
+								statusText: transferResponse.statusText,
+								headers: transferResponse.headers,
+							},
+							[],
+						];
+					}
+				} catch (err) {
+					console.error(
+						"Semantic UI wrap failed; serving original response:",
+						err
+					);
+				}
+
+				return [
+					transferResponse,
+					transferList ?? [],
 				];
 			};
 
@@ -838,6 +920,30 @@ function yieldGetInjectScripts(
 		];
 	};
 	return getInjectScripts;
+}
+
+/**
+ * The inject script tags for a frame, rendered as HTML strings. Used by the
+ * semantic UI shell, which is a hand-built document (no HTML rewriter) but
+ * still wants the exact scripts a normal page would get. The `script()`
+ * factory returns strings, so `getInjectScripts` yields `string[]`.
+ */
+function semanticInjectScripts(frame: Frame): string[] {
+	try {
+		const script = (src: string) =>
+			`<script src="${src}" scramjet-injected="true"></script>`;
+		return (
+			(frame.context.interface.getInjectScripts(
+				undefined as any,
+				undefined as any,
+				{ headers: [], history: [] } as any,
+				script as any
+			) as unknown as string[]) ?? []
+		);
+	} catch (err) {
+		console.error("Semantic UI: failed to build inject script tags:", err);
+		return [];
+	}
 }
 
 export class Frame {
