@@ -1,3 +1,5 @@
+// sw.ts
+
 /// <reference lib="WebWorker" />
 /// <reference types="@types/serviceworker" />
 import { RpcHelper } from "@mercuryworkshop/rpc";
@@ -75,6 +77,23 @@ function debugLog(...args: unknown[]) {
 const RPC_TIMEOUT_MS = 30_000;
 const CIRCUIT_BREAKER_FAILURES = 5;
 const CIRCUIT_BREAKER_COOLDOWN_MS = 15_000;
+
+/**
+ * Whether a request failure means the tunnel/controller itself is dead, as
+ * opposed to the remote site refusing that one request. Only transport-death
+ * failures count toward the circuit breaker: a host with TLS issues (e.g.
+ * libcurl "SSL connect error") or a 5xx from the origin says nothing about
+ * the proxy's health, and opening the breaker over it would blank the whole
+ * tab for the cooldown window.
+ */
+function isTransportDownError(e: unknown): boolean {
+	const msg = (e as Error)?.message ?? String(e);
+	if (/Request failed with error code \d+/.test(msg)) return false;
+	if (/SSL connect error|CURLE_/i.test(msg)) return false;
+	if (/timed out/i.test(msg)) return true;
+	if (/port is closed|InvalidStateError|MessagePort/i.test(msg)) return true;
+	return false;
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
@@ -236,7 +255,11 @@ async function tryServeAssetFromCache(
 		if (entry && entry.expiresAt > Date.now()) {
 			swStats.assetCacheHits++;
 			debugLog("asset-cache hit (shared)", request.url);
-			return entry.response;
+			// Never hand out the stored Response itself: its body is a
+			// single-use stream, so the first consumer would drain it and
+			// every later consumer would get an empty body (ERR_FAILED).
+			// Clone keeps each consumer on its own stream.
+			return entry.response.clone();
 		}
 	}
 
@@ -332,9 +355,11 @@ async function tryStoreAssetInCache(
 		keys.add(canonicalKey);
 		evictIfOverBudget();
 
-		// Level 2: Cache API persistence for SW restarts.
+		// Level 2: Cache API persistence for SW restarts. put() consumes the
+		// response body, so store a clone and keep the shared entry's body
+		// intact for future Level-1 hits.
 		const cache = await openAssetCache();
-		await cache.put(request, toStore);
+		await cache.put(request, toStore.clone());
 		debugLog(
 			"asset-cache stored",
 			request.url,
@@ -564,8 +589,6 @@ addEventListener("message", (e) => {
 // `$controller$setBlocklist` and ships with a minimal default.
 // ---------------------------------------------------------------------------
 let blocklistPatterns: string[] = [
-	// minimal default tracker/ad hosts (suffix match, e.g. "doubleclick.net"
-	// also matches "ad.doubleclick.net")
 	"doubleclick.net",
 	"googlesyndication.com",
 	"googleadservices.com",
@@ -734,8 +757,21 @@ async function forwardDownload(
 			: 0;
 	const clients = await self.clients.matchAll();
 	const post = (data: unknown, transfer?: Transferable[]) => {
-		for (const client of clients) {
-			client.postMessage(data, transfer ?? []);
+		for (let i = 0; i < clients.length; i++) {
+			let transferForThisClient = transfer;
+			if (transfer) {
+				if (i < clients.length - 1) {
+					// Clone the buffer for all clients except the last one,
+					// because postMessage will detach the original buffer.
+					transferForThisClient = transfer.map((t) =>
+						t instanceof ArrayBuffer ? (t as ArrayBuffer).slice(0) : t
+					);
+				} else {
+					// Last client gets the original buffer (it will be detached, but we don't need it anymore)
+					transferForThisClient = transfer;
+				}
+			}
+			clients[i].postMessage(data, transferForThisClient ?? []);
 		}
 	};
 
@@ -765,10 +801,12 @@ async function forwardDownload(
 			if (done) break;
 			if (value) {
 				received += value.byteLength;
-				const chunk = value.buffer.slice(
-					value.byteOffset,
-					value.byteOffset + value.byteLength
-				);
+				// Stream readers can hand back SharedArrayBuffer-backed views,
+				// which postMessage cannot transfer (DataCloneError). Copy into
+				// a fresh, unshared ArrayBuffer first.
+				const copy = new Uint8Array(value.byteLength);
+				copy.set(value);
+				const chunk = copy.buffer;
 				post(
 					{
 						$sw$download: {
@@ -948,6 +986,19 @@ export function shouldRoute(event: FetchEvent): boolean {
 export async function route(event: FetchEvent): Promise<Response> {
 	const started = performance.now();
 	const request = event.request;
+	let bufferedBody: ArrayBuffer | null = null;
+	if (request.body && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+		try {
+			bufferedBody = await request.clone().arrayBuffer();
+		} catch (e) {
+			// Fallback if clone fails (e.g. body already used)
+			try {
+				bufferedBody = await request.arrayBuffer();
+			} catch (e2) {
+				console.warn("Failed to buffer request body:", e2);
+			}
+		}
+	}
 	try {
 		const url = new URL(request.url);
 		const tab = tabs.find((tab) => url.pathname.startsWith(tab.prefix))!;
@@ -994,10 +1045,16 @@ export async function route(event: FetchEvent): Promise<Response> {
 		await tab.acquireSlot(isNavigation);
 		tab.inFlight++;
 
-		const rawheaders: RawHeaders = [...request.headers];
+				const rawheaders: RawHeaders = [...request.headers];
 
 		let response: TransferResponse;
 		try {
+			// Build the transfer list for the safely buffered ArrayBuffer
+			let transferList: Transferable[] | undefined = undefined;
+			if (bufferedBody) {
+				transferList = [bufferedBody];
+			}
+
 			response = await withTimeout(
 				tab.rpc.call(
 					"request",
@@ -1008,26 +1065,25 @@ export async function route(event: FetchEvent): Promise<Response> {
 						mode: request.mode,
 						referrer: request.referrer,
 						method: request.method,
-						body: request.body,
+						body: bufferedBody, // 🔥 Use the safely buffered ArrayBuffer
 						cache: request.cache,
 						forceCrossOriginIsolated: false,
 						initialHeaders: rawheaders,
 						rawClientUrl: client ? client.url : undefined,
 						clientId: event.clientId || event.resultingClientId,
 					},
-					request.body instanceof ReadableStream ||
-						// @ts-expect-error the types for fetchevent are messed up
-						request.body instanceof ArrayBuffer
-						? [request.body]
-						: undefined
+					transferList // 🔥 Transfer the ArrayBuffer
 				),
 				RPC_TIMEOUT_MS
 			);
 			tab.recordSuccess();
 		} catch (e) {
-			tab.recordFailure();
+			// Only treat the tunnel as dead when the transport itself died;
+			// remote-site failures must not open the circuit breaker.
+			if (isTransportDownError(e)) tab.recordFailure();
 			tab.releaseSlot();
 			console.error("Service Worker RPC error:", e);
+			pushDiagnostic(`route-RPC-EXC ${(e as Error)?.message ?? e} for ${url.href}`);
 			debugLog("route FAILED", request.url, e);
 			return tunnelDownResponse(request);
 		} finally {
@@ -1068,6 +1124,7 @@ export async function route(event: FetchEvent): Promise<Response> {
 		return out;
 	} catch (e) {
 		console.error("Service Worker error:", e);
+		pushDiagnostic(`route-EXC ${(e as Error)?.message ?? e}`);
 		debugLog("route FAILED", request.url, e);
 		return new Response(
 			"Internal Service Worker Error: " + (e as Error).message,
@@ -1084,6 +1141,15 @@ addEventListener("install", () => {
 
 addEventListener("activate", (event: ExtendableEvent) => {
 	event.waitUntil(clients.claim());
+});
+
+addEventListener("fetch", (e: FetchEvent) => {
+	e.waitUntil(
+		(async () => {
+			if (!shouldRoute(e)) return;
+			return await route(e);
+		})()
+	);
 });
 
 // the only way to know if a service worker has suddenly died is if this code runs again

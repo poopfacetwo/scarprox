@@ -546,9 +546,16 @@ export class ScramjetClient {
 		});
 
 		for (const module of modules) {
-			if (!module.enabled || module.enabled(this))
-				module.default(this, this.global);
-			else if (module.disabled) module.disabled(this, this.global);
+			try {
+				if (!module.enabled || module.enabled(this))
+					module.default(this, this.global);
+				else if (module.disabled) module.disabled(this, this.global);
+			} catch (err) {
+				// a broken module shouldn't abort the rest of the injection,
+				// otherwise things like $scramjet$pushsourcemap never get
+				// defined and every rewritten script on the page dies
+				dbg.error("scramjet module failed to hook", module, err);
+			}
 		}
 	}
 
@@ -611,7 +618,6 @@ export class ScramjetClient {
 
 		const value = Reflect_get(target, prop);
 		const originalDescriptor = Object_getOwnPropertyDescriptor(target, prop);
-		delete target[prop];
 
 		const h: ProxyHandler<any> = {};
 
@@ -788,12 +794,19 @@ return { apply, construct };
 		this.box.unproxy.set(proxy, value);
 		h.getOwnPropertyDescriptor = getOwnPropertyDescriptorHandler;
 		// Preserve original property descriptor (enumerable, configurable, etc.)
-		Object_defineProperty(target, prop, {
-			value: proxy,
-			writable: originalDescriptor?.writable ?? true,
-			enumerable: originalDescriptor?.enumerable ?? false,
-			configurable: originalDescriptor?.configurable ?? true,
-		});
+		try {
+			Object_defineProperty(target, prop, {
+				value: proxy,
+				writable: originalDescriptor?.writable ?? true,
+				enumerable: originalDescriptor?.enumerable ?? false,
+				configurable: originalDescriptor?.configurable ?? true,
+			});
+		} catch (err) {
+			// property is non-configurable or target is non-extensible, can't
+			// install the proxy; don't let one unruly property kill the whole
+			// injection
+			dbg.warn("failed to proxy", prop, err);
+		}
 	}
 	Trap<T extends string>(name: T, handler: Trap<T>): void;
 	Trap<const T extends readonly string[]>(
@@ -848,8 +861,6 @@ return { apply, construct };
 			},
 		};
 
-		delete target[prop];
-
 		const desc: PropertyDescriptor = {};
 
 		if (descriptor.get) {
@@ -879,7 +890,15 @@ return { apply, construct };
 		else if (oldDescriptor?.configurable)
 			desc.configurable = oldDescriptor.configurable;
 
-		Object_defineProperty(target, prop, desc);
+		try {
+			Object_defineProperty(target, prop, desc);
+		} catch (err) {
+			// property is non-configurable or target is non-extensible, can't
+			// install the trap; the original descriptor stays in
+			// client.descriptors so callers can still delegate to it. don't let
+			// one unruly property kill the whole injection
+			dbg.warn("failed to trap", prop, err);
+		}
 	}
 
 	rewriteUrl(url: string | URL, options?: RewriteUrlOptions): string {

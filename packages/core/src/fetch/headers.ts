@@ -13,6 +13,7 @@ import {
 import { RawHeaders } from "@mercuryworkshop/proxy-transports";
 import { _URL, _Set } from "@/shared/snapshot";
 import { createReferrerString } from "./util";
+import { applyClientHints, orderRequestHeaders } from "./clienthints";
 
 /**
  * Headers for security policy features that haven't been emulated yet
@@ -217,7 +218,12 @@ export function rewriteRequestHeaders(
 
     applyFetchMetadataHeaders(headers, request, parsed, handler);
 
-    return headers;
+    // dynamic Client Hints: answer the origin's Accept-CH requests with the
+    // active Browser Profile (only fills in hints the browser didn't send)
+    applyClientHints(headers, handler, parsed.url);
+
+    // enforce browser-like header ordering before dispatch
+    return orderRequestHeaders(headers);
 }
 
 /**

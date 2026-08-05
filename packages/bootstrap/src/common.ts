@@ -15,7 +15,7 @@ export const LIBCURL_TRANSPORT_PACKAGE_NAME =
 	"@mercuryworkshop/libcurl-transport";
 export const LIBCURL_TRANSPORT_PINNED_MAJOR_VERSION = "2";
 
-export type TransportOptions = "epoxy" | "libcurl" | "bare" | "auto";
+export type TransportOptions = "epoxy" | "libcurl" | "bare" | "auto" | "webtransport" | "impersonate-wasm";
 
 export type ProxyGeoTag = string;
 

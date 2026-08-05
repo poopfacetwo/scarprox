@@ -1,6 +1,7 @@
 import { createProxySocket } from "./proxy-agent.ts";
 import type { ProxySocket, ProxyProtocol } from "./proxy-agent.ts";
 import type { ProxyConfig, ProxyPoolConfig, GeoRoutingRule, ProxyGeoTag } from "./common.ts";
+import { metrics } from "./metrics.ts";
 
 const PROXY_PROTOCOLS = ["socks5", "http"] as const;
 
@@ -142,10 +143,12 @@ export class ProxyPool {
 				socket.close();
 				if (entry.fails > 0) {
 					this.log(`Proxy ${entry.config.host}:${entry.config.port} recovered`);
+					metrics.proxyRecovered++;
 				}
 				entry.fails = 0;
 			} catch {
 				entry.fails++;
+				metrics.proxyHealthFailures++;
 				if (entry.fails === 1) {
 					this.log(`Proxy ${entry.config.host}:${entry.config.port} health check failed`);
 				}
@@ -164,9 +167,11 @@ export class ProxySocketFactory {
 	createSocket(targetHost: string, targetPort: number): ProxySocket | null {
 		const entry = this.pool.selectProxy(targetHost, targetPort);
 		if (!entry) {
+			metrics.proxyDirect++;
 			console.log(`[proxy] No proxy available for ${targetHost}:${targetPort}, using direct connection`);
 			return null;
 		}
+		metrics.proxyRouted++;
 
 		const selectedProxy = `${entry.config.host}:${entry.config.port} (${entry.protocol}, region: ${entry.config.region})`;
 		console.log(`[proxy] Routing ${targetHost}:${targetPort} -> ${selectedProxy}`);

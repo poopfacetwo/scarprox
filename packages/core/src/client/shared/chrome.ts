@@ -12,8 +12,12 @@ export default function (client: ScramjetClient, self: any) {
 		const target = split.reduce((a, b) => a?.[b], self);
 		if (!target) return;
 		if (prop && prop in target) {
-			delete target[prop];
-		} else {
+			try {
+				delete target[prop];
+			} catch {
+				// non-configurable in this browser, can't remove it; don't let
+				// it kill the whole injection
+			}
 		}
 	};
 

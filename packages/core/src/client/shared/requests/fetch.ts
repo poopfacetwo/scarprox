@@ -1,6 +1,7 @@
 import { ScramjetClient } from "@client/index";
 import { unrewriteLinkHeader } from "./xmlhttprequest";
 import { String } from "@/shared/snapshot";
+import { attemptVirtualFetch } from "@/client/virtual-sw";
 
 /**
  * Capture the page's intended `init.mode` / `init.credentials` and forward
@@ -21,6 +22,21 @@ function rewriteUrlOptionsForFetch(init: RequestInit | undefined) {
 export default function (client: ScramjetClient) {
 	client.Proxy("fetch", {
 		apply(ctx) {
+			// A registered virtual service worker gets first shot at the
+			// request: if it responds with cached/offline content the returned
+			// promise short-circuits the network. On any miss (no worker, out
+			// of scope, or the worker declines to respondWith) fall through to
+			// the normal proxied fetch below.
+			const virtual = attemptVirtualFetch(
+				client,
+				ctx.args[0],
+				ctx.args[1] as RequestInit | undefined
+			);
+			if (virtual) {
+				ctx.return(virtual);
+				return;
+			}
+
 			if (client.box.instanceof(ctx.args[0], "Request")) return;
 			const url = String(ctx.args[0]);
 			ctx.args[0] = client.rewriteUrl(

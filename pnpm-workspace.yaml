@@ -7,6 +7,8 @@ packages:
   - packages/demo
   - packages/bootstrap
   - packages/create-proxy-app
+  - packages/hypervisor
+  - packages/deepfake
 
 catalog:
   '@mercuryworkshop/wisp-js': 0.4.1
@@ -14,6 +16,7 @@ catalog:
   '@mercuryworkshop/libcurl-transport': 2.0.5
   '@mercuryworkshop/epoxy-transport': 3.0.1
   htmlparser2: 12.0.0
+  ws: 8.21.1
 
 ignoredBuiltDependencies:
   - bufferutil

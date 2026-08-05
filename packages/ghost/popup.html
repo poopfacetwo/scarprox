@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Flopy Ghost</title>
+  <style>
+    body { background: #0f0f0f; color: #e5e7eb; font: 12px system-ui, sans-serif;
+      margin: 0; padding: 10px; min-width: 320px; }
+    h1 { font-size: 13px; margin: 0 0 8px; }
+    input { width: 100%; box-sizing: border-box; background: #111; color: #e5e7eb;
+      border: 1px solid #2a2a2a; padding: 5px 8px; border-radius: 4px; }
+    .out { margin-top: 8px; color: #7aa2f7; word-break: break-all;
+      font-family: ui-monospace, Consolas, monospace; }
+    .hint { color: #6f7680; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Flopy Ghost</h1>
+  <div class="hint" id="count">…</div>
+  <input id="input" placeholder="Paste a /~/sj/... URL to translate" spellcheck="false" />
+  <div class="out" id="out"></div>
+  <div class="hint">
+    Open DevTools → "Ghost" panel for the split-screen DOM view and the
+    translated request log.
+  </div>
+  <script type="module" src="decode.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

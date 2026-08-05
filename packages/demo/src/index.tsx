@@ -1,12 +1,23 @@
 import LoadInterstitial from "./components/LoadInterstitial";
 import App from "./App";
 import LibcurlClient from "@mercuryworkshop/libcurl-transport";
-import EpoxyClient from "@mercuryworkshop/epoxy-transport";
-import { defaultConfigDev, Tap } from "@mercuryworkshop/scramjet";
+import { defaultConfig, Tap } from "@mercuryworkshop/scramjet";
 import { Controller } from "@mercuryworkshop/scramjet-controller";
 import { HttpCachePlugin } from "@mercuryworkshop/scramjet-utils";
-import { demoSettingsStore } from "./store";
+import {
+	autoTransportCandidates,
+	createTransport,
+	type TransportHandle,
+} from "./transports";
+import { demoSettingsStore, aiSettingsStore, browserProfileStore } from "./store";
 import { createState } from "dreamland/core";
+import { installAIMessageListener, setupAI } from "./ai";
+import {
+	installSemanticMessageListener,
+	setupSemantic,
+} from "./semantic";
+import { setupMedia } from "./media";
+import { startExitNode } from "./p2p";
 
 let app = document.getElementById("app")!;
 
@@ -22,15 +33,19 @@ export const transportHealthState = createState({
 	lastReconnect: 0,
 });
 
-export function getTransport(): LibcurlClient | EpoxyClient {
+export function getTransport(): TransportHandle {
 	const wispUrl = demoSettingsStore.wispUrl;
-	switch (demoSettingsStore.transport) {
-		case "epoxy":
-			return new EpoxyClient({ wisp: wispUrl });
-		case "libcurl":
-		default:
-			return new LibcurlClient({ wisp: wispUrl });
+	const selected = demoSettingsStore.transport;
+	if (selected !== "auto") {
+		try {
+			return createTransport(selected, wispUrl);
+		} catch (e) {
+			console.warn(
+				`[demo] transport "${selected}" is unavailable (${(e as Error).message}); falling back to libcurl`
+			);
+		}
 	}
+	return new LibcurlClient({ wisp: wispUrl });
 }
 
 // Structural subset of the transport interface we need for health checks;
@@ -46,6 +61,12 @@ type HealthCheckableTransport = {
 	) => Promise<unknown>;
 };
 
+// Probe a real external HTTPS endpoint (not our own origin) so the check
+// exercises the actual TLS stack a transport will use on the upstream leg.
+// A transport that only reaches same-origin hosts but fails real TLS is
+// exactly the kind of thing "auto" must reject.
+const HEALTH_CHECK_URL = "https://example.com/";
+
 async function healthCheckTransport(
 	transport: HealthCheckableTransport
 ): Promise<boolean> {
@@ -55,7 +76,7 @@ async function healthCheckTransport(
 		const timer = setTimeout(() => controller.abort(), 5000);
 		try {
 			await transport.request(
-				new URL(location.origin + "/"),
+				new URL(HEALTH_CHECK_URL),
 				"GET",
 				null,
 				[],
@@ -71,16 +92,26 @@ async function healthCheckTransport(
 	}
 }
 
-export async function getTransportAuto(): Promise<LibcurlClient | EpoxyClient> {
+export async function getTransportAuto(): Promise<TransportHandle> {
 	const wispUrl = demoSettingsStore.wispUrl;
 	if (demoSettingsStore.transport !== "auto") return getTransport();
 
-	console.log("[demo] transport is 'auto', probing libcurl -> epoxy");
-	const candidates: (LibcurlClient | EpoxyClient)[] = [
-		new LibcurlClient({ wisp: wispUrl }),
-		new EpoxyClient({ wisp: wispUrl }),
-	];
-	for (const candidate of candidates) {
+	const candidates = autoTransportCandidates();
+	console.log(
+		"[demo] transport is 'auto', probing in priority order: " +
+			candidates.map((c) => c.label).join(" -> ")
+	);
+	for (const spec of candidates) {
+		let candidate: TransportHandle;
+		try {
+			candidate = spec.create(wispUrl);
+		} catch (e) {
+			console.warn(
+				`[demo] transport "${spec.kind}" failed to construct:`,
+				e
+			);
+			continue;
+		}
 		if (await healthCheckTransport(candidate)) return candidate;
 	}
 	throw new Error(
@@ -240,7 +271,7 @@ async function init() {
 		controller = new Controller({
 			serviceworker: readySw,
 			transport: await getTransportAuto(),
-			scramjetConfig: defaultConfigDev,
+			scramjetConfig: defaultConfig,
 			securityLevel: "balanced",
 		});
 		await controller.wait();
@@ -261,6 +292,24 @@ async function init() {
 
 async function mount() {
 	try {
+		setupAI({
+			getSettings: () => aiSettingsStore,
+			onHealResult: ({ url, ok }) => {
+				console.log(
+					ok
+						? `[ai] healed script on ${url}`
+						: `[ai] no fix produced for ${url}`
+				);
+			},
+		});
+		installAIMessageListener();
+		setupSemantic({ getSettings: () => aiSettingsStore });
+		installSemanticMessageListener();
+		setupMedia();
+		// Join the P2P swarm as an exit node: every tab serves swarm requests
+		// with a real browser transport so the "webrtc-bridge" transport can
+		// route through peers when this peer dies.
+		startExitNode();
 		const root = <App />;
 		app.replaceWith(root);
 	} catch (e) {

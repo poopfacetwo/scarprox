@@ -16,6 +16,10 @@ import rspackConfig from "./rspack.config.ts";
 import { ProxyPool, ProxySocketFactory, WispProxyTCPSocket, WispProxyUDPSocket } from "./packages/bootstrap/src/proxy-pool.ts";
 import type { ProxyPoolConfig } from "./packages/bootstrap/src/common.ts";
 import { wispTokenMatches, wispUrlWithToken } from "./packages/bootstrap/src/common.ts";
+import { metrics, handleMetricsRequest } from "./packages/bootstrap/src/metrics.ts";
+import { handleImpersonateRoutes } from "./packages/bootstrap/src/impersonate-api.ts";
+import { serveHttp3Manifest, applyHttp3Headers } from "./packages/bootstrap/src/webtransport.ts";
+import { createSignalRelay, handleSignalUpgrade, handleSignalInfo } from "./packages/bootstrap/src/signal.ts";
 
 const image = await fs.readFile("./assets/scramjet-mini-noalpha.png");
 
@@ -95,14 +99,33 @@ if (proxyConfigRaw) {
 }
 
 const wispserver = http.createServer((req, res) => {
+    // Impersonation + HTTP/3 API for the demo panel.
+    applyHttp3Headers(res);
+    if (handleImpersonateRoutes(req, res)) return;
+    if (serveHttp3Manifest(req, res)) return;
+    // P2P swarm peer counts for the demo settings panel.
+    if (handleSignalInfo(req, res)) return;
+    // Prometheus-format metrics for self-hosters; anything else is a
+    // placeholder reply (the real work happens on upgrade).
+    if (handleMetricsRequest(req, res)) return;
     res.writeHead(200, { "Content-Type": "text/plain" });
     res.end("wisp server js rewrite");
 });
+
+const signalRelay = createSignalRelay();
 
 // Removed `wisp.options` block here. The wisp server object does not have an `options` property, 
 // causing a fatal TypeError. Wisp does not block private/loopback IPs by default.
 
 wispserver.on("upgrade", (req, socket, head) => {
+    // WebRTC signaling for the P2P swarm; consumes its own upgrade paths.
+    if (
+        handleSignalUpgrade(signalRelay, req, socket, head, (url) =>
+            WISP_TOKEN ? wispTokenMatches(url, WISP_TOKEN) : true
+        )
+    ) {
+        return;
+    }
     if (WISP_TOKEN && !wispTokenMatches(req.url, WISP_TOKEN)) {
         socket.write(
             "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
@@ -110,6 +133,11 @@ wispserver.on("upgrade", (req, socket, head) => {
         socket.destroy();
         return;
     }
+    metrics.wispConnectionsTotal++;
+    metrics.wispConnectionsActive++;
+    socket.once("close", () => {
+        metrics.wispConnectionsActive--;
+    });
     // Changed type to `any` to prevent TS strict type matching errors with wisp.routeRequest
     const connOptions: any = {}; 
     if (proxyFactory) {

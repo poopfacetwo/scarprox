@@ -224,6 +224,8 @@ const controllerdir = join(__dirname, "packages/controller");
 const utilsdir = join(__dirname, "packages/utils");
 const bootstrapdir = join(__dirname, "packages/bootstrap");
 const createproxyappdir = join(__dirname, "packages/create-proxy-app");
+const hypervisordir = join(__dirname, "packages/hypervisor");
+const deepfakedir = join(__dirname, "packages/deepfake");
 
 const wasmPath = join(scramjetdir, "dist/scramjet.wasm");
 let wasmB64: string;
@@ -696,6 +698,40 @@ const createProxyAppConfig = createGenericConfig({
 	],
 });
 
+const hypervisorConfig = createGenericConfig({
+	name: "hypervisor",
+	entry: {
+		index: join(hypervisordir, "src/index.ts"),
+	},
+	output: {
+		path: join(hypervisordir, "dist"),
+		filename: "[name].js",
+		libraryTarget: "module",
+		iife: false,
+	},
+	experiments: {
+		outputModule: true,
+	},
+	target: "web",
+});
+
+const deepfakeConfig = createGenericConfig({
+	name: "deepfake",
+	entry: {
+		index: join(deepfakedir, "src/index.ts"),
+	},
+	output: {
+		path: join(deepfakedir, "dist"),
+		filename: "[name].js",
+		libraryTarget: "module",
+		iife: false,
+	},
+	experiments: {
+		outputModule: true,
+	},
+	target: "web",
+});
+
 export default [
 	iifeConfig,
 	iifeBundledConfig,
@@ -708,4 +744,6 @@ export default [
 	bootstrapConfig,
 	bootstrapStaticConfig,
 	createProxyAppConfig,
+	hypervisorConfig,
+	deepfakeConfig,
 ];

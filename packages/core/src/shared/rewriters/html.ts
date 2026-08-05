@@ -889,6 +889,9 @@ export class StreamingHtmlRewriter {
 	}
 
 	onerror(error: Error) {
+		try {
+			(console as any).log("[stream-dbg] REWRITER-ERROR", error?.message, error?.stack);
+		} catch {}
 		throw error;
 	}
 

@@ -12,11 +12,12 @@
 		"vite-plugin-static-copy": "^3.1.6"
 	},
 	"dependencies": {
+		"@mercuryworkshop/epoxy-transport": "catalog:",
+		"@mercuryworkshop/libcurl-transport": "catalog:",
+		"@mercuryworkshop/scramjet": "workspace:*",
 		"@mercuryworkshop/scramjet-controller": "workspace:*",
 		"@mercuryworkshop/scramjet-utils": "workspace:*",
-		"@mercuryworkshop/scramjet": "workspace:*",
-		"@mercuryworkshop/libcurl-transport": "catalog:",
-		"@mercuryworkshop/epoxy-transport": "catalog:",
+		"@swc/wasm-web": "^1.15.47",
 		"dreamland": "^0.1.3",
 		"monaco-editor": "^0.54.0"
 	}
